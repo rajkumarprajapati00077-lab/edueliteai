@@ -1,7 +1,9 @@
 import { Link, useLocation } from "react-router-dom";
-import { LayoutDashboard, MessageSquareCode, CalendarDays, User as UserIcon, Settings, FileText, Library, Network, Timer, Music as MusicIcon, Brain, Sparkles, FileCheck2, ScrollText, PlayCircle } from "lucide-react";
+import { LayoutDashboard, MessageSquareCode, CalendarDays, User as UserIcon, Settings, FileText, Library, Network, Timer, Music as MusicIcon, Brain, Sparkles, FileCheck2, ScrollText, PlayCircle, Users, BookOpen, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { useStreak } from "@/hooks/useStreak";
+import { useAuth } from "@/contexts/AuthContext";
+import { isAdminEmail } from "@/components/RequireAdmin";
 
 const items = [
   { to: "/dashboard", icon: LayoutDashboard, label: "Overview" },
@@ -16,6 +18,8 @@ const items = [
   { to: "/papers", icon: ScrollText, label: "RTP · MTP · PYQ" },
   { to: "/lectures", icon: PlayCircle, label: "Free Lectures" },
   { to: "/copy-checker", icon: FileCheck2, label: "Copy Checker" },
+  { to: "/notes-hub", icon: BookOpen, label: "Notes Hub" },
+  { to: "/community", icon: Users, label: "Community" },
   { to: "/pro", icon: MusicIcon, label: "Focus Music · Pro" },
   { to: "/profile", icon: UserIcon, label: "Profile" },
   { to: "/settings", icon: Settings, label: "Settings" },
@@ -24,6 +28,10 @@ const items = [
 export const DashboardSidebar = () => {
   const { pathname } = useLocation();
   const streak = useStreak();
+  const { user } = useAuth();
+  const visibleItems = isAdminEmail(user?.email)
+    ? [...items, { to: "/admin", icon: ShieldCheck, label: "Admin Panel" }]
+    : items;
   return (
     <aside className="hidden lg:flex w-64 shrink-0 flex-col glass-strong border-r border-border/40 px-4 py-6 h-screen sticky top-0 overflow-hidden">
       <div className="px-2 mb-8 shrink-0">
@@ -32,7 +40,7 @@ export const DashboardSidebar = () => {
 
       <div className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground px-2 mb-2 shrink-0">Workspace</div>
       <nav className="flex flex-col gap-1 overflow-y-auto min-h-0 flex-1 pr-1">
-        {items.map((it) => {
+        {visibleItems.map((it) => {
           const active = pathname === it.to;
           return (
             <Link

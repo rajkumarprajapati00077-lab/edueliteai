@@ -1,4 +1,7 @@
+/// <reference types="vite-plugin-pwa/client" />
+
 import { createRoot } from "react-dom/client";
+import { registerSW } from "virtual:pwa-register";
 import App from "./App.tsx";
 import "./index.css";
 
@@ -10,11 +13,7 @@ const isPreview =
 if (isPreview || isInIframe) {
   navigator.serviceWorker?.getRegistrations().then((rs) => rs.forEach((r) => r.unregister()));
 } else {
-  // Resolve the virtual PWA module via a runtime string so TS doesn't need a hard type for it.
-  const pwaModule: string = "virtual:pwa-register";
-  (import(/* @vite-ignore */ pwaModule) as Promise<{ registerSW: (o?: unknown) => void }>)
-    .then(({ registerSW }) => registerSW({ immediate: true }))
-    .catch(() => {});
+  registerSW({ immediate: true });
 }
 
 const root = document.getElementById("root");

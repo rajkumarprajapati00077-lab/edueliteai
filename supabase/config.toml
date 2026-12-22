@@ -18,3 +18,12 @@ verify_jwt = false
 verify_jwt = false
 [functions.copy-checker]
 verify_jwt = false
+
+[functions.submit-fampay-payment]
+verify_jwt = false
+
+[functions.admin-manage-subscription]
+verify_jwt = false
+
+[functions.admin-verify-payment]
+verify_jwt = false

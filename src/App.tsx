@@ -7,6 +7,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "./contexts/AuthContext";
 import { RequireAuth } from "./components/RequireAuth";
+import { RequireAdmin } from "./components/RequireAdmin";
 import { ThemeProvider } from "./contexts/ThemeContext";
 
 // Eagerly load the landing page (above-the-fold) to keep first paint fast,
@@ -31,6 +32,9 @@ const CopyChecker = lazy(() => import("./pages/CopyChecker.tsx"));
 const Papers = lazy(() => import("./pages/Papers.tsx"));
 const Lectures = lazy(() => import("./pages/Lectures.tsx"));
 const Pro = lazy(() => import("./pages/Pro.tsx"));
+const Community = lazy(() => import("./pages/Community.tsx"));
+const NotesHub = lazy(() => import("./pages/NotesHub.tsx"));
+const Admin = lazy(() => import("./pages/Admin.tsx"));
 
 const queryClient = new QueryClient();
 
@@ -49,6 +53,8 @@ const AnimatedRoutes = () => {
         <Route path="/" element={<Index />} />
         <Route path="/auth" element={<Auth />} />
         <Route path="/info/:page" element={<InfoPage />} />
+        <Route path="/community" element={<Community />} />
+        <Route path="/notes-hub" element={<NotesHub />} />
         <Route path="/dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
         <Route path="/chat" element={<RequireAuth><Chat /></RequireAuth>} />
         <Route path="/calendar" element={<RequireAuth><StudyCalendar /></RequireAuth>} />
@@ -67,6 +73,8 @@ const AnimatedRoutes = () => {
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
         <Route path="/settings" element={<RequireAuth><Settings /></RequireAuth>} />
+        <Route path="/admin" element={<RequireAdmin><Navigate to="/admin/dashboard" replace /></RequireAdmin>} />
+        <Route path="/admin/:section" element={<RequireAdmin><Admin /></RequireAdmin>} />
         {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
         <Route path="*" element={<NotFound />} />
       </Routes>

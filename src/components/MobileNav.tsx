@@ -1,6 +1,8 @@
 import { Link, useLocation } from "react-router-dom";
 import { useState } from "react";
-import { Menu, X, LayoutDashboard, MessageSquareCode, CalendarDays, User as UserIcon, Settings, FileText, Library, Network, Timer, Music as MusicIcon, Brain, Sparkles, FileCheck2,ScrollText, PlayCircle } from "lucide-react";
+import { Menu, X, LayoutDashboard, MessageSquareCode, CalendarDays, User as UserIcon, Settings, FileText, Library, Network, Timer, Music as MusicIcon, Brain, Sparkles, FileCheck2,ScrollText, PlayCircle, Users, BookOpen, ShieldCheck } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { isAdminEmail } from "@/components/RequireAdmin";
 
 const items = [
   { to: "/dashboard", icon: LayoutDashboard, label: "Overview" },
@@ -15,6 +17,8 @@ const items = [
   { to: "/papers", icon: ScrollText, label: "RTP · MTP · PYQ" },
 { to: "/lectures", icon: PlayCircle, label: "Free Lectures" },
   { to: "/copy-checker", icon: FileCheck2, label: "Copy Checker" },
+{ to: "/notes-hub", icon: BookOpen, label: "Notes Hub" },
+{ to: "/community", icon: Users, label: "Community" },
   { to: "/pro", icon: MusicIcon, label: "Focus Music · Pro" },
   { to: "/profile", icon: UserIcon, label: "Profile" },
   { to: "/settings", icon: Settings, label: "Settings" },
@@ -23,6 +27,10 @@ const items = [
 export const MobileNav = () => {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
+  const { user } = useAuth();
+  const visibleItems = isAdminEmail(user?.email)
+    ? [...items, { to: "/admin", icon: ShieldCheck, label: "Admin Panel" }]
+    : items;
   return (
     <div className="lg:hidden">
       <button
@@ -43,7 +51,7 @@ export const MobileNav = () => {
               </button>
             </div>
             <nav className="flex flex-col gap-1 overflow-y-auto">
-              {items.map((it) => {
+              {visibleItems.map((it) => {
                 const active = pathname === it.to;
                 return (
                   <Link

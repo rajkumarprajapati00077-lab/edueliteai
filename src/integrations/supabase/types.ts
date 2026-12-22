@@ -171,10 +171,12 @@ export type Database = {
       }
       profiles: {
         Row: {
+          account_status: string
           attempt_date: string | null
           created_at: string
           daily_minutes_goal: number
           display_name: string | null
+          email: string | null
           exam_track: string
           id: string
           recovery_email: string | null
@@ -183,10 +185,12 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          account_status?: string
           attempt_date?: string | null
           created_at?: string
           daily_minutes_goal?: number
           display_name?: string | null
+          email?: string | null
           exam_track?: string
           id?: string
           recovery_email?: string | null
@@ -195,16 +199,270 @@ export type Database = {
           user_id: string
         }
         Update: {
+          account_status?: string
           attempt_date?: string | null
           created_at?: string
           daily_minutes_goal?: number
           display_name?: string | null
+          email?: string | null
           exam_track?: string
           id?: string
           recovery_email?: string | null
           theme?: string
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      resource_catalog: {
+        Row: {
+          access_tier: string
+          chapter: string
+          course: string
+          created_at: string
+          created_by: string | null
+          external_url: string | null
+          file_path: string | null
+          id: string
+          is_published: boolean
+          level: string
+          resource_type: string
+          source: string
+          subject: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          access_tier?: string
+          chapter?: string
+          course: string
+          created_at?: string
+          created_by?: string | null
+          external_url?: string | null
+          file_path?: string | null
+          id?: string
+          is_published?: boolean
+          level: string
+          resource_type?: string
+          source?: string
+          subject: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          access_tier?: string
+          chapter?: string
+          course?: string
+          created_at?: string
+          created_by?: string | null
+          external_url?: string | null
+          file_path?: string | null
+          id?: string
+          is_published?: boolean
+          level?: string
+          resource_type?: string
+          source?: string
+          subject?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      subscriptions: {
+        Row: {
+          created_at: string
+          expires_at: string | null
+          id: string
+          plan: string
+          plan_id: string | null
+          started_at: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          plan?: string
+          plan_id?: string | null
+          started_at?: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          plan?: string
+          plan_id?: string | null
+          started_at?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      subscription_plans: {
+        Row: {
+          benefits: Json
+          created_at: string
+          currency: string
+          description: string
+          duration_days: number | null
+          id: string
+          is_active: boolean
+          name: string
+          price_paise: number
+          slug: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          benefits?: Json
+          created_at?: string
+          currency?: string
+          description?: string
+          duration_days?: number | null
+          id?: string
+          is_active?: boolean
+          name: string
+          price_paise: number
+          slug: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          benefits?: Json
+          created_at?: string
+          currency?: string
+          description?: string
+          duration_days?: number | null
+          id?: string
+          is_active?: boolean
+          name?: string
+          price_paise?: number
+          slug?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      payments: {
+        Row: {
+          amount_paise: number
+          created_at: string
+          currency: string
+          failure_reason: string | null
+          id: string
+          metadata: Json
+          paid_at: string | null
+          payment_method: string | null
+          plan_id: string | null
+          provider: string
+          provider_order_id: string | null
+          provider_payment_id: string | null
+          provider_signature: string | null
+          status: string
+          updated_at: string
+          user_id: string
+          utr: string | null
+        }
+        Insert: {
+          amount_paise: number
+          created_at?: string
+          currency?: string
+          failure_reason?: string | null
+          id?: string
+          metadata?: Json
+          paid_at?: string | null
+          payment_method?: string | null
+          plan_id?: string | null
+          provider?: string
+          provider_order_id?: string | null
+          provider_payment_id?: string | null
+          provider_signature?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+          utr?: string | null
+        }
+        Update: {
+          amount_paise?: number
+          created_at?: string
+          currency?: string
+          failure_reason?: string | null
+          id?: string
+          metadata?: Json
+          paid_at?: string | null
+          payment_method?: string | null
+          plan_id?: string | null
+          provider?: string
+          provider_order_id?: string | null
+          provider_payment_id?: string | null
+          provider_signature?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+          utr?: string | null
+        }
+        Relationships: []
+      }
+      audit_logs: {
+        Row: {
+          action: string
+          actor_user_id: string | null
+          created_at: string
+          details: Json
+          entity_id: string | null
+          entity_type: string
+          id: string
+          target_user_id: string | null
+        }
+        Insert: {
+          action: string
+          actor_user_id?: string | null
+          created_at?: string
+          details?: Json
+          entity_id?: string | null
+          entity_type: string
+          id?: string
+          target_user_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_user_id?: string | null
+          created_at?: string
+          details?: Json
+          entity_id?: string | null
+          entity_type?: string
+          id?: string
+          target_user_id?: string | null
+        }
+        Relationships: []
+      }
+      app_settings: {
+        Row: {
+          created_at: string
+          key: string
+          updated_at: string
+          updated_by: string | null
+          value: Json
+        }
+        Insert: {
+          created_at?: string
+          key: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: Json
+        }
+        Update: {
+          created_at?: string
+          key?: string
+          updated_at?: string
+          updated_by?: string | null
+          value?: Json
         }
         Relationships: []
       }

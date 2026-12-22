@@ -1,5 +1,5 @@
 EduEliteAI
-13 WEAPONS. 1 APP. — The AI Study Workspace for CA, CS & CMA Students
+The AI Study Workspace for CA, CS & CMA Students
 🌐 Live app: https://edueliteai.vercel.app
 EduEliteAI is a free AI-powered study workspace built for Indian CA, CS and CMA aspirants. One place to learn, practise and prepare — with an AI tutor, ICAI-style copy checker, paper predictor, planners, quizzes, notes, and a full RTP / MTP / PYQ papers library.
 ✨ Features
@@ -40,14 +40,20 @@ Track syllabus completion chapter-wise
 Timed Quizzes
 Auto-scored quizzes with performance tracking
 12
-Study Music
-Focus music (Pro)
-13
+Notes Hub
+Search free and Pro PDFs, ebooks and short notes
+14
+Community
+Telegram and WhatsApp doubt-solving links
+15
+Admin Panel
+Gmail-gated users, subscriptions and resource management
+16
 Profile & Settings
 Personalise your workspace
 Core study tools are free with an account. Pro features are separate.
 🚀 Tech Stack
-Frontend: React + Vite + Tailwind CSS (deployed on Vercel)
+Frontend: React + Vite + Tailwind CSS
 Backend: Supabase (Postgres, Auth with Google OAuth, Edge Functions)
 AI: Google Gemini (primary) with fallback chain across 7 edge functions
 Mobile: Capacitor config included
@@ -62,7 +68,21 @@ Environment variables: copy .env.example to .env and fill in your Supabase keys.
 / — Landing page
 /papers — RTP · MTP I · MTP II · PYQ library
 /lectures — Free lectures
+/notes-hub — Free and Pro resource catalog
+/community — Telegram and WhatsApp community links
+/admin — Gmail-gated admin dashboard
 /info/* — About, contact, legal pages
+
+## InfinityFree deployment
+
+1. Create a free InfinityFree account and choose its free subdomain.
+2. Put the Supabase URL and publishable key in `.env`, then run `npm install` and `npm run build`.
+3. Open the generated `dist` folder and upload its contents to InfinityFree `htdocs` (not the `dist` folder itself).
+4. Keep the included `.htaccess` in `htdocs`; it sends SPA routes such as `/notes-hub` and `/community` to `index.html`.
+5. In Supabase, apply the SQL migrations in `supabase/migrations` before using Notes Hub or Admin.
+6. Add the InfinityFree domain to Supabase Auth redirect URLs and Google OAuth authorized redirect URLs.
+
+The app does not collect payments. The ₹99 Full Platform plan is shown as an activation plan, and the admin can manually record an active subscription. InfinityFree's free subdomain is the free-domain option; a custom domain requires DNS configuration.
 📬 Contact
 axoflyr@proton.me
 

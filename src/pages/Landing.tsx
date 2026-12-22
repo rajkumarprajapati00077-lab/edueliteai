@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, BookOpen, Brain, CalendarDays, FileCheck2, FileText, LockKeyhole, MessageCircle, Music2, Network, Sparkles, Timer } from "lucide-react";
+import { ArrowRight, BookOpen, Brain, CalendarDays, FileCheck2, FileText, LockKeyhole, MessageCircle, Music2, Network, Sparkles, Timer, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Navbar } from "@/components/Navbar";
 import { PageTransition } from "@/components/PageTransition";
@@ -30,12 +30,14 @@ const tools = [
   { icon: Timer, to: "/survival-planner", title: "Exam sprint", detail: "Stay on track", number: "07" },
   { icon: Music2, to: "/pro", title: "Focus music", detail: "Pro library", number: "08", pro: true },
   { icon: FileCheck2, to: "/copy-checker", title: "AI Paper Copy Checker", detail: "One free check", number: "09" },
+  { icon: BookOpen, to: "/notes-hub", title: "Notes Hub", detail: "PDFs · ebooks", number: "10", public: true },
+  { icon: Users, to: "/community", title: "Community", detail: "Telegram · WhatsApp", number: "11", public: true },
 ];
 
 const Landing = () => {
   const { user } = useAuth();
   const reduceMotion = useReducedMotion();
-  const path = (to: string) => user ? to : "/auth";
+  const path = (to: string, publicRoute = false) => publicRoute || user ? to : "/auth";
 
   return (
     <PageTransition>
@@ -72,7 +74,7 @@ const Landing = () => {
                 <div id="services" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3" aria-label="Study tools">
                   {tools.map((tool, index) => (
                     <motion.div key={tool.to} initial={{ opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: index * 0.045 }}>
-                      <Link to={path(tool.to)} className="group relative flex h-36 flex-col justify-between overflow-hidden rounded-xl border border-border/70 bg-card/55 p-4 backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:border-primary/60 hover:bg-card hover:shadow-elevated sm:h-40" aria-label={tool.title}>
+                      <Link to={path(tool.to, "public" in tool && tool.public)} className="group relative flex h-36 flex-col justify-between overflow-hidden rounded-xl border border-border/70 bg-card/55 p-4 backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:border-primary/60 hover:bg-card hover:shadow-elevated sm:h-40" aria-label={tool.title}>
                         <div className="flex items-start justify-between"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary transition-transform group-hover:scale-110"><tool.icon className="h-5 w-5" strokeWidth={1.8} /></span><span className="text-[10px] text-muted-foreground">{"pro" in tool && tool.pro ? <span className="inline-flex items-center gap-1 text-primary"><LockKeyhole className="h-3 w-3" /> PRO</span> : tool.number}</span></div>
                         <div><h3 className="text-sm font-semibold sm:text-base">{tool.title}</h3><p className="mt-0.5 text-[11px] text-muted-foreground">{tool.detail}</p></div>
                       </Link>
