@@ -1,17 +1,690 @@
+// Copy Checker — free-provider vision chain (Fix 3, 23 Dec 2026).
+// Frontend contract preserved from the Lovable-gateway version:
+//   POST { paper, questionPaper, answerCopy }  (via supabase.functions.invoke)
+//   file = { name, type, data: base64 }                 (photo or raw PDF)
+//        | { name, type: "image/jpeg", pages: [base64] } (live frontend
+//          renders PDF pages to JPEGs — the old backend rejected this shape,
+//          which broke PDF uploads; it is accepted now, no frontend change)
+//   success -> JSON { result: "<JSON string>" } and a copy_checks row insert
+//   errors  -> JSON { error } (+ { pro: true } on the free-check limit)
+// Chain: Gemini Flash-Lite -> OpenRouter VL :free -> NVIDIA NIM VL ->
+// Z.AI GLM-4.6V-Flash -> Cloudflare vision. Raw PDF is Gemini-only; if
+// Gemini is unavailable for a raw PDF, a clean retry/photo message returns
+// instead of a garbage evaluation. Keys only in Edge Function secrets.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders as cors } from "npm:@supabase/supabase-js@2/cors";
+
+// ---- INLINED from supabase/functions/_shared/ai.ts (single-file Management API deploy; keep in sync) ----
+// EduEliteAI shared AI provider chain (Fix 3, 23 Dec 2026).
+//
+// Free-tier providers only, keys ONLY from Supabase Edge Function secrets.
+// A provider joins the chain only when its secret(s) exist at runtime, so
+// adding a key in the Supabase dashboard activates it with no code change.
+//
+// Tutor chain (Gemini quota is protected for Copy Checker vision, so
+// non-Gemini providers go first; Gemini is the safety net and becomes the
+// only/first provider automatically when no other key exists):
+//   legacy AI_* slot -> NVIDIA NIM -> Z.AI -> Groq -> Cloudflare ->
+//   OpenRouter :free -> legacy AI_FALLBACK_* slot -> Gemini Flash-Lite
+// Vision chain (Copy Checker):
+//   Gemini Flash-Lite -> OpenRouter Nemotron VL :free -> NVIDIA NIM VL ->
+//   Z.AI GLM-4.6V-Flash -> Cloudflare vision
+// Raw PDF input is Gemini-only; other vision providers take images. The
+// live frontend already renders PDF pages to JPEG images before calling
+// copy-checker, so fallbacks still work for PDF uploads from the site.
+//
+// NOTE on deployment: the Supabase Management API deploys one file body per
+// function, so chat/index.ts and copy-checker/index.ts each contain an
+// inlined copy of this module (generated, marked INLINED). This file is the
+// canonical source; keep the inlined copies in sync when editing. The other
+// AI functions (quiz-generator, planner, chapter-summary, linkage, exam-info)
+// still call the Lovable gateway and should migrate onto this module next.
+//
+// Model IDs can be overridden per provider via secrets (no code change):
+//   GEMINI_MODEL, GEMINI_VISION_MODEL, NVIDIA_MODEL, NVIDIA_VISION_MODEL,
+//   ZAI_MODEL, ZAI_VISION_MODEL, GROQ_MODEL, CLOUDFLARE_MODEL,
+//   CLOUDFLARE_VISION_MODEL, OPENROUTER_MODEL, OPENROUTER_VISION_MODEL,
+//   AI_MODEL (legacy slot), AI_FALLBACK_MODEL (legacy fallback slot).
+
+export type AIPart =
+  | { type: "text"; text: string }
+  | { type: "image"; mime: string; dataB64: string }
+  | { type: "pdf"; dataB64: string; name?: string };
+
+export type AIMessage = {
+  role: "system" | "user" | "assistant";
+  content: string | AIPart[];
+};
+
+export type Provider = {
+  id: string;
+  label: string;
+  kind: "gemini" | "openai";
+  baseUrl: string; // chat-completions URL for kind=openai; API root for gemini
+  apiKey: string;
+  model: string;
+  supportsPdf: boolean;
+};
+
+export const ERR_LIMIT =
+  "Aaj ki free AI limit khatm ho gayi hai. Kal phir try karo. " +
+  "(Today's free AI limit is over — please try again tomorrow.)";
+export const ERR_USER_LIMIT =
+  "Aaj ke liye aapki free limit khatm ho gayi hai. Kal phir try karo. " +
+  "(Your free limit for today is over — please try again tomorrow.)";
+export const ERR_PDF =
+  "PDF check abhi available nahi hai. Answer copy ki photo (JPG/PNG) upload " +
+  "karke try karo, ya thodi der baad phir try karo. " +
+  "(PDF checking is temporarily unavailable — please upload photos instead.)";
+export const ERR_NO_KEYS =
+  "AI abhi setup ho raha hai. Thodi der baad phir try karo. " +
+  "(AI is being set up — please try again shortly.)";
+
+const env = (k: string): string | undefined => {
+  const v = (globalThis as any).Deno?.env?.get(k);
+  return v && String(v).trim() ? String(v).trim() : undefined;
+};
+
+// ---------- provider construction ----------
+
+function legacyChatUrl(rawBase: string): string {
+  const base = rawBase.replace(/\/+$/, "");
+  if (base.endsWith("/chat/completions")) return base;
+  if (base.includes("generativelanguage.googleapis.com") && !base.includes("/openai")) {
+    return "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+  }
+  if (/\/v\d+(beta)?$/.test(base) || base.endsWith("/openai") || base.endsWith("/paas/v4")) {
+    return base + "/chat/completions";
+  }
+  return base + "/v1/chat/completions";
+}
+
+function guessModelFromHost(url: string): string {
+  if (url.includes("openrouter")) return "openrouter/free";
+  if (url.includes("groq")) return "openai/gpt-oss-120b";
+  if (url.includes("generativelanguage")) return "gemini-3.5-flash-lite";
+  if (url.includes("z.ai")) return "glm-4.7-flash";
+  if (url.includes("nvidia")) return "meta/llama-3.3-70b-instruct";
+  if (url.includes("cloudflare")) return "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+  return "gpt-4o-mini";
+}
+
+function legacyProvider(
+  id: string,
+  keyName: string,
+  baseName: string,
+  modelName: string,
+): Provider | null {
+  const apiKey = env(keyName);
+  const base = env(baseName);
+  if (!apiKey || !base) return null;
+  const url = legacyChatUrl(base);
+  return {
+    id,
+    label: id,
+    kind: "openai",
+    baseUrl: url,
+    apiKey,
+    model: env(modelName) ?? guessModelFromHost(url),
+    supportsPdf: false,
+  };
+}
+
+function openaiProvider(
+  id: string,
+  keyName: string,
+  url: string,
+  model: string,
+): Provider | null {
+  const apiKey = env(keyName);
+  if (!apiKey) return null;
+  return { id, label: id, kind: "openai", baseUrl: url, apiKey, model, supportsPdf: false };
+}
+
+function geminiProvider(model: string): Provider | null {
+  const apiKey = env("GEMINI_API_KEY");
+  if (!apiKey) return null;
+  return {
+    id: "gemini",
+    label: "gemini",
+    kind: "gemini",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    apiKey,
+    model,
+    supportsPdf: true,
+  };
+}
+
+function cloudflareProvider(model: string): Provider | null {
+  const apiKey = env("CLOUDFLARE_API_TOKEN");
+  const account = env("CLOUDFLARE_ACCOUNT_ID");
+  if (!apiKey || !account) return null;
+  return {
+    id: "cloudflare",
+    label: "cloudflare",
+    kind: "openai",
+    baseUrl:
+      `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1/chat/completions`,
+    apiKey,
+    model,
+    supportsPdf: false,
+  };
+}
+
+const present = (list: (Provider | null)[]): Provider[] =>
+  list.filter((p): p is Provider => p !== null);
+
+export function buildTutorChain(): Provider[] {
+  return present([
+    // Already-configured legacy slot first: if raj's existing key works,
+    // the tutor is alive immediately, before any new signup.
+    legacyProvider("legacy", "AI_API_KEY", "AI_BASE_URL", "AI_MODEL"),
+    openaiProvider(
+      "nvidia",
+      "NVIDIA_API_KEY",
+      "https://integrate.api.nvidia.com/v1/chat/completions",
+      env("NVIDIA_MODEL") ?? "meta/llama-3.3-70b-instruct",
+    ),
+    openaiProvider(
+      "zai",
+      "ZAI_API_KEY",
+      "https://api.z.ai/api/paas/v4/chat/completions",
+      env("ZAI_MODEL") ?? "glm-4.7-flash",
+    ),
+    openaiProvider(
+      "groq",
+      "GROQ_API_KEY",
+      "https://api.groq.com/openai/v1/chat/completions",
+      env("GROQ_MODEL") ?? "openai/gpt-oss-120b",
+    ),
+    cloudflareProvider(env("CLOUDFLARE_MODEL") ?? "@cf/meta/llama-3.3-70b-instruct-fp8-fast"),
+    openaiProvider(
+      "openrouter",
+      "OPENROUTER_API_KEY",
+      "https://openrouter.ai/api/v1/chat/completions",
+      env("OPENROUTER_MODEL") ?? "google/gemma-4-31b-it:free",
+    ),
+    legacyProvider("legacy-fallback", "AI_FALLBACK_API_KEY", "AI_FALLBACK_BASE_URL", "AI_FALLBACK_MODEL"),
+    // Gemini last for chat: its free quota is reserved for Copy Checker.
+    geminiProvider(env("GEMINI_MODEL") ?? "gemini-3.5-flash-lite"),
+  ]);
+}
+
+export function buildVisionChain(): Provider[] {
+  return present([
+    geminiProvider(env("GEMINI_VISION_MODEL") ?? env("GEMINI_MODEL") ?? "gemini-3.5-flash-lite"),
+    openaiProvider(
+      "openrouter",
+      "OPENROUTER_API_KEY",
+      "https://openrouter.ai/api/v1/chat/completions",
+      env("OPENROUTER_VISION_MODEL") ?? "nvidia/nemotron-3.5-super-vl:free",
+    ),
+    openaiProvider(
+      "nvidia",
+      "NVIDIA_API_KEY",
+      "https://integrate.api.nvidia.com/v1/chat/completions",
+      env("NVIDIA_VISION_MODEL") ?? "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    ),
+    openaiProvider(
+      "zai",
+      "ZAI_API_KEY",
+      "https://api.z.ai/api/paas/v4/chat/completions",
+      env("ZAI_VISION_MODEL") ?? "glm-4.6v-flash",
+    ),
+    cloudflareProvider(env("CLOUDFLARE_VISION_MODEL") ?? "@cf/meta/llama-4-scout-17b-16e-instruct"),
+  ]);
+}
+
+// ---------- payload mapping ----------
+
+function toOpenAIMessages(messages: AIMessage[]): unknown[] {
+  return messages.map((m) => {
+    if (typeof m.content === "string") return { role: m.role, content: m.content };
+    return {
+      role: m.role,
+      content: m.content.map((p) =>
+        p.type === "text"
+          ? { type: "text", text: p.text }
+          : p.type === "image"
+            ? { type: "image_url", image_url: { url: `data:${p.mime};base64,${p.dataB64}` } }
+            : { type: "text", text: "[PDF attachment omitted: provider cannot read PDF]" }
+      ),
+    };
+  });
+}
+
+function toGeminiPayload(
+  messages: AIMessage[],
+  opts: CallOpts,
+): Record<string, unknown> {
+  const system = messages.filter((m) => m.role === "system")
+    .map((m) => (typeof m.content === "string" ? m.content : ""))
+    .join("\n\n");
+  const contents = messages.filter((m) => m.role !== "system").map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: typeof m.content === "string"
+      ? [{ text: m.content }]
+      : m.content.map((p) =>
+          p.type === "text"
+            ? { text: p.text }
+            : {
+                inline_data: {
+                  mime_type: p.type === "pdf" ? "application/pdf" : p.mime,
+                  data: p.dataB64,
+                },
+              }
+        ),
+  }));
+  const generationConfig: Record<string, unknown> = {
+    temperature: opts.temperature ?? 0.4,
+    maxOutputTokens: opts.maxTokens ?? 4096,
+  };
+  if (opts.jsonSchema) {
+    generationConfig.responseMimeType = "application/json";
+    generationConfig.responseSchema = toGeminiSchema(opts.jsonSchema);
+  }
+  const payload: Record<string, unknown> = { contents, generationConfig };
+  if (system) payload.systemInstruction = { parts: [{ text: system }] };
+  return payload;
+}
+
+// Gemini REST schema dialect: uppercase types, no additionalProperties.
+function toGeminiSchema(s: any): any {
+  if (!s || typeof s !== "object") return s;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(s)) {
+    if (k === "additionalProperties") continue;
+    if (k === "type" && typeof v === "string") out.type = v.toUpperCase();
+    else if (k === "properties" && v && typeof v === "object") {
+      out.properties = Object.fromEntries(
+        Object.entries(v as Record<string, unknown>).map(([pk, pv]) => [pk, toGeminiSchema(pv)]),
+      );
+    } else if (k === "items") out.items = toGeminiSchema(v);
+    else out[k] = v;
+  }
+  return out;
+}
+
+// ---------- calling ----------
+
+export type CallOpts = {
+  maxTokens?: number;
+  temperature?: number;
+  jsonSchema?: Record<string, unknown>;
+  jsonSchemaName?: string;
+  timeoutMs?: number; // per provider attempt
+  deadlineMs?: number; // overall budget across the chain
+};
+
+export type AITextResult = { text: string; provider: string; model: string };
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function providerHeaders(p: Provider): Record<string, string> {
+  const h: Record<string, string> = { "Content-Type": "application/json" };
+  if (p.kind === "gemini") h["x-goog-api-key"] = p.apiKey;
+  else h["Authorization"] = `Bearer ${p.apiKey}`;
+  if (p.id === "openrouter") {
+    h["HTTP-Referer"] = "https://edueliteai.site.je";
+    h["X-Title"] = "EduEliteAI";
+  }
+  return h;
+}
+
+async function callProviderText(
+  p: Provider,
+  messages: AIMessage[],
+  opts: CallOpts,
+): Promise<string> {
+  const timeoutMs = opts.timeoutMs ?? 60000;
+  if (p.kind === "gemini") {
+    const resp = await fetchWithTimeout(
+      `${p.baseUrl}/models/${p.model}:generateContent`,
+      {
+        method: "POST",
+        headers: providerHeaders(p),
+        body: JSON.stringify(toGeminiPayload(messages, opts)),
+      },
+      timeoutMs,
+    );
+    if (!resp.ok) throw new Error(`${p.id} HTTP ${resp.status}`);
+    const data = await resp.json();
+    const text = (data?.candidates?.[0]?.content?.parts ?? [])
+      .map((part: any) => part?.text ?? "")
+      .join("");
+    if (!text.trim()) throw new Error(`${p.id} empty response`);
+    return text;
+  }
+
+  const baseBody: Record<string, unknown> = {
+    model: p.model,
+    messages: toOpenAIMessages(messages),
+    temperature: opts.temperature ?? 0.4,
+    max_tokens: opts.maxTokens ?? 4096,
+  };
+  const attempts: Record<string, unknown>[] = [];
+  if (opts.jsonSchema) {
+    attempts.push({
+      ...baseBody,
+      response_format: {
+        type: "json_schema",
+        json_schema: { name: opts.jsonSchemaName ?? "result", strict: true, schema: opts.jsonSchema },
+      },
+    });
+    // Some free providers reject response_format; retry plain with the
+    // schema described in-prompt (caller already asks for JSON-only).
+    attempts.push(baseBody);
+  } else {
+    attempts.push(baseBody);
+  }
+
+  let lastErr: Error = new Error(`${p.id} failed`);
+  for (const body of attempts) {
+    const resp = await fetchWithTimeout(
+      p.baseUrl,
+      { method: "POST", headers: providerHeaders(p), body: JSON.stringify(body) },
+      timeoutMs,
+    );
+    if (!resp.ok) {
+      lastErr = new Error(`${p.id} HTTP ${resp.status}`);
+      if (resp.status === 400 && attempts.length > 1) continue;
+      throw lastErr;
+    }
+    const data = await resp.json();
+    const content = data?.choices?.[0]?.message?.content;
+    const text = typeof content === "string"
+      ? content
+      : Array.isArray(content)
+        ? content.map((c: any) => c?.text ?? "").join("")
+        : "";
+    if (!text.trim()) throw new Error(`${p.id} empty response`);
+    return text;
+  }
+  throw lastErr;
+}
+
+// Try each provider in order; fail over on 429/5xx/timeout/empty/bad JSON.
+// `validate` (optional) can reject a text result to force the next provider.
+export async function callAIText(
+  chain: Provider[],
+  messages: AIMessage[],
+  opts: CallOpts = {},
+  validate?: (text: string) => boolean,
+): Promise<AITextResult> {
+  const deadline = Date.now() + (opts.deadlineMs ?? 180000);
+  let lastErr: unknown = null;
+  for (const p of chain) {
+    if (Date.now() > deadline) break;
+    try {
+      const text = await callProviderText(p, messages, opts);
+      if (validate && !validate(text)) throw new Error(`${p.id} invalid output`);
+      countUsage(p.id);
+      return { text, provider: p.id, model: p.model };
+    } catch (e) {
+      lastErr = e;
+      console.error("AI provider failed:", p.id, e instanceof Error ? e.message : e);
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("All AI providers failed");
+}
+
+// ---------- streaming (normalized to OpenAI-style SSE for the frontend) ----------
+
+export type AIStreamResult = {
+  stream: ReadableStream<Uint8Array>;
+  provider: string;
+  model: string;
+};
+
+export async function callAIStream(
+  chain: Provider[],
+  messages: AIMessage[],
+  opts: CallOpts = {},
+): Promise<AIStreamResult> {
+  const deadline = Date.now() + (opts.deadlineMs ?? 120000);
+  let lastErr: unknown = null;
+  for (const p of chain) {
+    if (Date.now() > deadline) break;
+    try {
+      const resp = p.kind === "gemini"
+        ? await fetchWithTimeout(
+            `${p.baseUrl}/models/${p.model}:streamGenerateContent?alt=sse`,
+            {
+              method: "POST",
+              headers: providerHeaders(p),
+              body: JSON.stringify(toGeminiPayload(messages, opts)),
+            },
+            opts.timeoutMs ?? 30000,
+          )
+        : await fetchWithTimeout(
+            p.baseUrl,
+            {
+              method: "POST",
+              headers: providerHeaders(p),
+              body: JSON.stringify({
+                model: p.model,
+                stream: true,
+                messages: toOpenAIMessages(messages),
+                temperature: opts.temperature ?? 0.4,
+                max_tokens: opts.maxTokens ?? 4096,
+              }),
+            },
+            opts.timeoutMs ?? 30000,
+          );
+      if (!resp.ok || !resp.body) throw new Error(`${p.id} HTTP ${resp.status}`);
+      countUsage(p.id);
+      return { stream: normalizeSSE(resp.body, p.kind), provider: p.id, model: p.model };
+    } catch (e) {
+      lastErr = e;
+      console.error("AI stream provider failed:", p.id, e instanceof Error ? e.message : e);
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("All AI providers failed");
+}
+
+// Re-emit any provider's SSE as: data: {"choices":[{"delta":{"content":..}}]}
+// lines ending with data: [DONE] — exactly what the live Chat page parses.
+function normalizeSSE(
+  body: ReadableStream<Uint8Array>,
+  kind: "gemini" | "openai",
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  const dec = new TextDecoder();
+  const enc = new TextEncoder();
+  let buf = "";
+  const emit = (controller: ReadableStreamDefaultController<Uint8Array>, text: string) => {
+    if (text) {
+      controller.enqueue(
+        enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`),
+      );
+    }
+  };
+  const handleLine = (
+    controller: ReadableStreamDefaultController<Uint8Array>,
+    line: string,
+  ) => {
+    const t = line.trim();
+    if (!t.startsWith("data:")) return;
+    const payload = t.slice(5).trim();
+    if (!payload || payload === "[DONE]") return;
+    try {
+      const j = JSON.parse(payload);
+      if (kind === "gemini") {
+        const text = (j?.candidates?.[0]?.content?.parts ?? [])
+          .map((part: any) => part?.text ?? "")
+          .join("");
+        emit(controller, text);
+      } else {
+        const delta = j?.choices?.[0]?.delta;
+        const text = typeof delta?.content === "string" ? delta.content : "";
+        emit(controller, text);
+      }
+    } catch { /* partial JSON line: frontend tolerates, we just skip */ }
+  };
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          if (buf) handleLine(controller, buf);
+          controller.enqueue(enc.encode("data: [DONE]\n\n"));
+          controller.close();
+          return;
+        }
+        buf += dec.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        for (const line of lines) handleLine(controller, line);
+      } catch (e) {
+        console.error("AI stream read error", e);
+        try {
+          controller.enqueue(enc.encode("data: [DONE]\n\n"));
+          controller.close();
+        } catch { /* already closed */ }
+      }
+    },
+    cancel() {
+      reader.cancel().catch(() => {});
+    },
+  });
+}
+
+// ---------- usage counters (service-role PostgREST; fail-open) ----------
+
+function restHeaders(): Record<string, string> | null {
+  const url = env("SUPABASE_URL");
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key) return null;
+  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
+}
+
+export function countUsage(providerId: string): void {
+  const url = env("SUPABASE_URL");
+  const headers = restHeaders();
+  if (!url || !headers) return;
+  fetch(`${url}/rest/v1/rpc/increment_ai_usage`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ p_provider: providerId }),
+  }).catch((e) => console.error("ai_usage count failed", e));
+}
+
+export async function checkUserDailyCap(
+  userId: string,
+  feature: string,
+  cap: number,
+): Promise<boolean> {
+  const url = env("SUPABASE_URL");
+  const headers = restHeaders();
+  if (!url || !headers) return true; // fail open: never block on counter errors
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    const resp = await fetch(
+      `${url}/rest/v1/ai_user_usage?user_id=eq.${userId}&feature=eq.${feature}&day=eq.${day}&select=count`,
+      { headers },
+    );
+    if (!resp.ok) return true;
+    const rows = await resp.json();
+    return (rows?.[0]?.count ?? 0) < cap;
+  } catch {
+    return true;
+  }
+}
+
+export function bumpUserUsage(userId: string, feature: string): void {
+  const url = env("SUPABASE_URL");
+  const headers = restHeaders();
+  if (!url || !headers) return;
+  fetch(`${url}/rest/v1/rpc/increment_ai_user_usage`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ p_user: userId, p_feature: feature }),
+  }).catch((e) => console.error("ai_user_usage bump failed", e));
+}
+
+// ---------- loose JSON parsing for vision results ----------
+
+export function parseJsonLoose(text: string): any | null {
+  const cleaned = text.replace(/```(?:json)?/gi, "").trim();
+  const start = cleaned.indexOf("{");
+  if (start < 0) return null;
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = start; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === "\\") esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    else if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) {
+        try {
+          return JSON.parse(cleaned.slice(start, i + 1));
+        } catch {
+          return null;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+// ---- END INLINED _shared/ai.ts ----
 
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-type F = { name: string; type: string; data: string };
-const part = (f: F) =>
-  f.type === "application/pdf"
-    ? { type: "input_file", filename: f.name || "file.pdf", file_data: `data:application/pdf;base64,${f.data}` }
-    : { type: "input_image", image_url: `data:${f.type};base64,${f.data}`, detail: "high" };
-const okFile = (f: any) =>
-  f && typeof f.data === "string" && f.data.length < 14_000_000 &&
-  typeof f.type === "string" && (f.type === "application/pdf" || /^image\/(png|jpeg|webp)$/.test(f.type));
+type UploadFile = { name?: string; type: string; data?: string; pages?: string[] };
+
+const MAX_DATA_CHARS = 14_000_000; // unchanged per-file cap
+const MAX_PAGES_PER_FILE = 12; // matches frontend pdfToImages default
+const MAX_PAGE_CHARS = 4_000_000;
+const MAX_TOTAL_CHARS = 28_000_000;
+
+function okFile(f: any): f is UploadFile {
+  if (!f || typeof f.type !== "string") return false;
+  if (Array.isArray(f.pages)) {
+    return /^image\/(png|jpeg|webp)$/.test(f.type) &&
+      f.pages.length >= 1 && f.pages.length <= MAX_PAGES_PER_FILE &&
+      f.pages.every((p: any) => typeof p === "string" && p.length > 0 && p.length < MAX_PAGE_CHARS);
+  }
+  return typeof f.data === "string" && f.data.length > 0 && f.data.length < MAX_DATA_CHARS &&
+    (f.type === "application/pdf" || /^image\/(png|jpeg|webp)$/.test(f.type));
+}
+
+function fileParts(f: UploadFile): AIPart[] {
+  if (Array.isArray(f.pages)) {
+    return f.pages.map((dataB64) => ({ type: "image" as const, mime: f.type, dataB64 }));
+  }
+  if (f.type === "application/pdf") {
+    return [{ type: "pdf", dataB64: f.data!, name: f.name || "file.pdf" }];
+  }
+  return [{ type: "image", mime: f.type, dataB64: f.data! }];
+}
+
+function totalChars(f: UploadFile): number {
+  return Array.isArray(f.pages)
+    ? f.pages.reduce((n, p) => n + p.length, 0)
+    : (f.data?.length ?? 0);
+}
 
 const schema = {
   type: "object",
@@ -59,6 +732,19 @@ const schema = {
   },
 };
 
+function validResult(parsed: any): boolean {
+  return !!parsed && typeof parsed === "object" &&
+    typeof parsed.readable === "boolean" &&
+    typeof parsed.total_obtained === "number" &&
+    typeof parsed.total_max === "number" &&
+    typeof parsed.percentage === "number" &&
+    ["Pass", "Fail", "Unreadable"].includes(parsed.result) &&
+    typeof parsed.summary === "string" &&
+    Array.isArray(parsed.questions) &&
+    typeof parsed.presentation === "string" &&
+    Array.isArray(parsed.advice);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
@@ -68,15 +754,25 @@ Deno.serve(async (req) => {
     const { data: u } = await admin.auth.getUser(auth.slice(7));
     if (!u?.user) return json({ error: "Unauthorized" }, 401);
 
+    // Existing business rule, preserved exactly: 1 free check per user.
     const { count } = await admin.from("copy_checks").select("id", { count: "exact", head: true }).eq("user_id", u.user.id);
     if ((count ?? 0) >= 1) return json({ error: "Your free check is used. Upgrade to Pro to continue.", pro: true }, 403);
 
     const { paper, questionPaper, answerCopy } = await req.json();
-    if (typeof paper !== "string" || !paper || paper.length > 200 || !okFile(questionPaper) || !okFile(answerCopy))
+    if (
+      typeof paper !== "string" || !paper || paper.length > 200 ||
+      !okFile(questionPaper) || !okFile(answerCopy) ||
+      totalChars(questionPaper) + totalChars(answerCopy) > MAX_TOTAL_CHARS
+    ) {
       return json({ error: "Upload the question paper, your answer copy and select a paper." }, 400);
+    }
 
-    const key = Deno.env.get("LOVABLE_API_KEY");
-    if (!key) throw new Error("LOVABLE_API_KEY not configured");
+    const chainAll = buildVisionChain();
+    if (chainAll.length === 0) return json({ error: ERR_NO_KEYS }, 503);
+
+    const hasPdf = questionPaper.type === "application/pdf" || answerCopy.type === "application/pdf";
+    const chain = hasPdf ? chainAll.filter((p) => p.supportsPdf) : chainAll;
+    if (chain.length === 0) return json({ error: ERR_PDF }, 503);
 
     const instructions = `You are a senior examiner appointed by ICAI / ICSI / ICMAI for "${paper}", with 20 years of evaluation experience, and a caring teacher.
 Evaluate the student's answer copy strictly against the uploaded question paper, exactly as an official examiner does using the institute's Suggested Answers / marking scheme:
@@ -89,58 +785,56 @@ Evaluate the student's answer copy strictly against the uploaded question paper,
 For every question list the individual marking points: what the student got right (status "right" with marks awarded), errors (status "wrong", 0 marks) and expected points absent from the answer (status "missing", 0 marks). Points' marks must add up to "obtained".
 total_obtained = sum of obtained; total_max = paper maximum (usually 100). Pass needs 40%.
 If either file is unreadable, set readable=false, result "Unreadable", explain in summary, and return empty questions. Never guess.
-Write plain sentences, no markdown.`;
+Write plain sentences, no markdown.
+Return ONLY one JSON object matching this schema, no other text: ${JSON.stringify(schema)}`;
 
-    const r = await fetch("https://ai.gateway.lovable.dev/v1/responses", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Lovable-API-Key": key, Authorization: `Bearer ${key}`, "X-Lovable-AIG-SDK": "fetch" },
-      body: JSON.stringify({
-        model: "openai/gpt-6-astra",
-        stream: true,
-        store: false,
-        reasoning: { effort: "high" },
-        instructions,
-        text: { format: { type: "json_schema", name: "checked_copy", strict: true, schema } },
-        input: [{
-          role: "user",
-          content: [
-            { type: "input_text", text: `PAPER: ${paper}\nQUESTION PAPER:` }, part(questionPaper),
-            { type: "input_text", text: "STUDENT ANSWER COPY:" }, part(answerCopy),
-            { type: "input_text", text: "Evaluate this copy now as the official examiner." },
-          ],
-        }],
-      }),
-    });
-    if (!r.ok || !r.body) {
-      const t = await r.text();
-      console.error("gateway", r.status, t);
-      const msg = r.status === 429 ? "Too many requests, try again shortly." : r.status === 402 ? "AI credits exhausted." : "Evaluation failed. Please try again.";
-      return json({ error: msg }, r.status >= 400 ? r.status : 500);
-    }
+    const messages: AIMessage[] = [
+      { role: "system", content: instructions },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: `PAPER: ${paper}\nQUESTION PAPER:` },
+          ...fileParts(questionPaper),
+          { type: "text", text: "STUDENT ANSWER COPY:" },
+          ...fileParts(answerCopy),
+          { type: "text", text: "Evaluate this copy now as the official examiner." },
+        ],
+      },
+    ];
 
-    let text = "", buf = "";
-    const reader = r.body.getReader(); const dec = new TextDecoder();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      const lines = buf.split("\n"); buf = lines.pop() ?? "";
-      for (const l of lines) {
-        if (!l.startsWith("data:")) continue;
-        try {
-          const e = JSON.parse(l.slice(5).trim());
-          if (e.type === "response.output_text.delta") text += e.delta;
-        } catch { /* ignore */ }
-      }
-    }
     let parsed: any;
-    try { parsed = JSON.parse(text); } catch { return json({ error: "The AI could not evaluate this copy. Try clearer scans." }, 502); }
-    if (!parsed.readable) return json({ error: parsed.summary || "Files were not readable. Upload clearer scans." }, 422);
+    try {
+      const result = await callAIText(
+        chain,
+        messages,
+        {
+          maxTokens: 8192,
+          temperature: 0.2,
+          jsonSchema: schema as unknown as Record<string, unknown>,
+          jsonSchemaName: "checked_copy",
+          timeoutMs: 120000,
+          deadlineMs: 300000,
+        },
+        (text) => validResult(parseJsonLoose(text)),
+      );
+      parsed = parseJsonLoose(result.text);
+    } catch (e) {
+      console.error("copy-checker: all providers failed", e);
+      return hasPdf ? json({ error: ERR_PDF }, 503) : json({ error: ERR_LIMIT }, 429);
+    }
+
+    if (!validResult(parsed)) {
+      return json({ error: "The AI could not evaluate this copy. Try clearer scans." }, 502);
+    }
+    if (!parsed.readable) {
+      return json({ error: parsed.summary || "Files were not readable. Upload clearer scans." }, 422);
+    }
 
     parsed.paper = paper;
     parsed.checked_at = new Date().toISOString();
     const result = JSON.stringify(parsed);
     await admin.from("copy_checks").insert({ user_id: u.user.id, paper, result });
+    bumpUserUsage(u.user.id, "copy-checker");
     return json({ result });
   } catch (e) {
     console.error(e);
