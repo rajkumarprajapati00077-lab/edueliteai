@@ -28,6 +28,7 @@ const Quiz = lazy(() => import("./pages/Quiz.tsx"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword.tsx"));
 const AIToolsHub = lazy(() => import("./pages/AIToolsHub.tsx"));
 const InfoPage = lazy(() => import("./pages/InfoPage.tsx"));
+const Privacy = lazy(() => import("./pages/Privacy.tsx"));
 const CopyChecker = lazy(() => import("./pages/CopyChecker.tsx"));
 const Papers = lazy(() => import("./pages/Papers.tsx"));
 const Lectures = lazy(() => import("./pages/Lectures.tsx"));
@@ -54,6 +55,9 @@ const AnimatedRoutes = () => {
       <Routes location={location} key={location.pathname}>
         <Route path="/" element={<Index />} />
         <Route path="/auth" element={<Auth />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/disclaimer" element={<Navigate to="/privacy#disclaimer" replace />} />
+        <Route path="/info/privacy" element={<Navigate to="/privacy" replace />} />
         <Route path="/info/:page" element={<InfoPage />} />
         <Route path="/community" element={<Community />} />
         <Route path="/notes-hub" element={<NotesHub />} />
