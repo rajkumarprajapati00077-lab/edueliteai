@@ -146,10 +146,11 @@ const Landing = () => {
             </div>
           </section>
           <footer className="mx-auto flex max-w-6xl flex-col gap-3 border-t border-border/70 px-4 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-7">
-            <span>© 2026 EduElite · Not endorsed by ICAI, ICSI or ICMAI</span>
+            <span>© 2026 EduEliteAI · Team Apex AI Academy · Not sponsored or endorsed by ICAI, ICSI or ICMAI</span>
             <nav aria-label="Footer" className="flex flex-wrap gap-4">
               <Link to="/info/about" className="hover:text-foreground">About</Link>
-              <Link to="/info/privacy" className="hover:text-foreground">Privacy</Link>
+              <Link to="/privacy" className="hover:text-foreground">Privacy</Link>
+              <Link to="/privacy#disclaimer" className="hover:text-foreground">Disclaimer</Link>
               <Link to="/info/terms" className="hover:text-foreground">Terms</Link>
               <Link to="/info/contact" className="hover:text-foreground">Contact</Link>
             </nav>
