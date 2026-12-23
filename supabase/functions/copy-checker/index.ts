@@ -1,16 +1,13 @@
-// Copy Checker — free-provider vision chain (Fix 3, 23 Dec 2026).
-// Frontend contract preserved from the Lovable-gateway version:
-//   POST { paper, questionPaper, answerCopy }  (via supabase.functions.invoke)
-//   file = { name, type, data: base64 }                 (photo or raw PDF)
-//        | { name, type: "image/jpeg", pages: [base64] } (live frontend
-//          renders PDF pages to JPEGs — the old backend rejected this shape,
-//          which broke PDF uploads; it is accepted now, no frontend change)
-//   success -> JSON { result: "<JSON string>" } and a copy_checks row insert
-//   errors  -> JSON { error } (+ { pro: true } on the free-check limit)
-// Chain: Gemini Flash-Lite -> OpenRouter VL :free -> NVIDIA NIM VL ->
-// Z.AI GLM-4.6V-Flash -> Cloudflare vision. Raw PDF is Gemini-only; if
-// Gemini is unavailable for a raw PDF, a clean retry/photo message returns
-// instead of a garbage evaluation. Keys only in Edge Function secrets.
+// Copy Checker — ICAI-strict evaluation + queue (23 Dec 2026, raj's order).
+// Contract: POST { paper, questionPaper, answerCopy } ->
+//   { result } inline when the queue is empty (old contract, unchanged), or
+//   202 { queued, job_id, position } when busy; poll { action:"status",
+//   job_id } for position/result. Internal { action:"process" } worker is
+//   service-role only. Files: { name, type, data } or { name,
+//   type:"image/jpeg", pages:[...] } (frontend PDF shape).
+// Gemini keys: GEMINI_API_KEY_3 reserved for copy checking (or
+// COPY_CHECKER_GEMINI_KEY if set), tutor keys GEMINI_API_KEY/_2 fallback.
+// Keys only in Edge Function secrets; logs show key slot names, never values.
 import { createClient } from "npm:@supabase/supabase-js@2";
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -32,8 +29,19 @@ const cors = {
 //   OpenRouter :free -> legacy AI_FALLBACK_* slot -> Gemini Flash-Lite ->
 //   Pollinations Classic (no key, LAST RESORT only, see below)
 // Vision chain (Copy Checker):
-//   Gemini Flash-Lite -> OpenRouter Nemotron VL :free -> NVIDIA NIM VL ->
-//   Z.AI GLM-4.6V-Flash -> Cloudflare vision
+//   Gemini dedicated copy-check key -> Gemini tutor keys (fallback) ->
+//   OpenRouter Nemotron VL :free -> NVIDIA NIM VL -> Z.AI GLM-4.6V-Flash ->
+//   Cloudflare vision
+//
+// Gemini key slots (raj added 3 keys, 23 Dec 2026; rotation on 429/quota):
+//   GEMINI_API_KEY + GEMINI_API_KEY_2  -> tutor/all other features (rotated)
+//   GEMINI_API_KEY_3                   -> RESERVED for Copy Checking only;
+//      tutor chain never touches it, so copy-check quota stays protected.
+//   COPY_CHECKER_GEMINI_KEY (optional) -> if set, it becomes the dedicated
+//      copy-check key instead of GEMINI_API_KEY_3.
+// Provider ids carry the secret NAME (never the value), e.g.
+// "gemini[GEMINI_API_KEY_3]", so function_logs show exactly which key slot
+// answered or failed.
 // Raw PDF input is Gemini-only; other vision providers take images. The
 // live frontend already renders PDF pages to JPEG images before calling
 // copy-checker, so fallbacks still work for PDF uploads from the site.
@@ -167,18 +175,42 @@ function openaiProvider(
   return { id, label: id, kind: "openai", baseUrl: url, apiKey, model, supportsPdf: false };
 }
 
-function geminiProvider(model: string): Provider | null {
-  const apiKey = env("GEMINI_API_KEY");
+function geminiProvider(model: string, keyName: string): Provider | null {
+  const apiKey = env(keyName);
   if (!apiKey) return null;
   return {
-    id: "gemini",
-    label: "gemini",
+    id: `gemini[${keyName}]`,
+    label: `gemini[${keyName}]`,
     kind: "gemini",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
     apiKey,
     model,
     supportsPdf: true,
   };
+}
+
+// Tutor/other features rotate over these two keys only. GEMINI_API_KEY_3 is
+// deliberately absent: it is reserved for Copy Checking (see header).
+const TUTOR_GEMINI_KEYS = ["GEMINI_API_KEY", "GEMINI_API_KEY_2"];
+
+function tutorGeminiProviders(model: string): Provider[] {
+  const slots = present(TUTOR_GEMINI_KEYS.map((k) => geminiProvider(model, k)));
+  // Rotate the starting key minute by minute so both keys share the load;
+  // a 429/quota failure still fails over to the next key in the chain.
+  if (slots.length > 1 && Math.floor(Date.now() / 60000) % 2 === 1) slots.reverse();
+  return slots;
+}
+
+// Copy Checking: dedicated key first (COPY_CHECKER_GEMINI_KEY if raj sets it,
+// else GEMINI_API_KEY_3), then the tutor keys as emergency fallback so a
+// copy is never stuck just because the dedicated key hit its daily quota.
+function copyCheckerGeminiProviders(model: string): Provider[] {
+  const dedicated = env("COPY_CHECKER_GEMINI_KEY")
+    ? "COPY_CHECKER_GEMINI_KEY"
+    : "GEMINI_API_KEY_3";
+  return present(
+    [dedicated, ...TUTOR_GEMINI_KEYS].map((k) => geminiProvider(model, k)),
+  );
 }
 
 function cloudflareProvider(model: string): Provider | null {
@@ -253,8 +285,10 @@ export function buildTutorChain(): Provider[] {
       env("OPENROUTER_MODEL") ?? "google/gemma-4-31b-it:free",
     ),
     legacyProvider("legacy-fallback", "AI_FALLBACK_API_KEY", "AI_FALLBACK_BASE_URL", "AI_FALLBACK_MODEL"),
-    // Gemini near-last for chat: its free quota is reserved for Copy Checker.
-    geminiProvider(env("GEMINI_MODEL") ?? "gemini-3.5-flash-lite"),
+    // Gemini near-last for chat (non-Gemini volume first), rotating over
+    // GEMINI_API_KEY + GEMINI_API_KEY_2; GEMINI_API_KEY_3 is reserved for
+    // Copy Checking and never used here.
+    ...tutorGeminiProviders(env("GEMINI_MODEL") ?? "gemini-3.5-flash-lite"),
     // LAST RESORT, no key: shared per-IP bucket (see header). Only reached
     // when every keyed provider is missing or has failed.
     pollinationsProvider(),
@@ -263,7 +297,10 @@ export function buildTutorChain(): Provider[] {
 
 export function buildVisionChain(): Provider[] {
   return present([
-    geminiProvider(env("GEMINI_VISION_MODEL") ?? env("GEMINI_MODEL") ?? "gemini-3.5-flash-lite"),
+    // Dedicated copy-check key first, tutor keys as fallback (see header).
+    ...copyCheckerGeminiProviders(
+      env("GEMINI_VISION_MODEL") ?? env("GEMINI_MODEL") ?? "gemini-3.5-flash-lite",
+    ),
     openaiProvider(
       "openrouter",
       "OPENROUTER_API_KEY",
@@ -747,8 +784,25 @@ export function parseJsonLoose(text: string): any | null {
   }
   return null;
 }
-
 // ---- END INLINED _shared/ai.ts ----
+
+// Copy Checker queue (23 Dec 2026, raj's order): quality over speed, ICAI
+// marking discipline, and when many requests come they wait in a queue
+// instead of failing. Design:
+//   submit  -> validate, store files in private bucket, enqueue row.
+//              If the queue is empty the job is claimed and checked inline
+//              and the old contract { result } returns unchanged. If busy,
+//              202 { queued, job_id, position } returns and the frontend
+//              polls { action: "status", job_id }.
+//   status  -> owner-only job status/position/result; also kicks the worker
+//              if pending work is sitting idle (self-healing sweeper).
+//   process -> internal worker (service-role bearer only): claims the
+//              oldest pending job, checks it, then self-invokes for the
+//              next one. Strictly sequential: one copy at a time, which
+//              respects the dedicated Gemini key's rate limits.
+// pg_cron/pg_net are available but not installed; the self-invocation chain
+// plus status-poll kicks cover processing without storing secrets in the DB.
+// Stale 'processing' rows are recycled by claim_copy_check_job (8 min).
 
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...cors, "Content-Type": "application/json" } });
@@ -759,6 +813,8 @@ const MAX_DATA_CHARS = 14_000_000; // unchanged per-file cap
 const MAX_PAGES_PER_FILE = 12; // matches frontend pdfToImages default
 const MAX_PAGE_CHARS = 4_000_000;
 const MAX_TOTAL_CHARS = 28_000_000;
+const MAX_QUEUE_PENDING = 50; // abuse guard; beyond this, honest Hinglish 429
+const QUEUE_BUCKET = "copy-check-queue";
 
 function okFile(f: any): f is UploadFile {
   if (!f || typeof f.type !== "string") return false;
@@ -846,20 +902,235 @@ function validResult(parsed: any): boolean {
     Array.isArray(parsed.advice);
 }
 
+// ICAI examiner instructions (raj, 23 Dec 2026): follow ICAI checking
+// instructions strictly, jo galat hai wo galat hai, jo sahi hai uska proper
+// evaluation aur right procedure, time kitna bhi lage quality pehle.
+function examinerInstructions(paper: string): string {
+  return `You are a senior examiner appointed by ICAI / ICSI / ICMAI for "${paper}", evaluating exactly as the institute's examiners do, following the institute's official Suggested Answers and marking scheme discipline. You are strict, precise and honest — a student's real exam result depends on your marks being true, not kind.
+
+NON-NEGOTIABLE MARKING RULES:
+1. Jo galat hai, wo galat hai. A wrong concept, wrong provision, wrong figure or wrong conclusion earns ZERO for that point. Never give sympathy marks, grace marks, or marks for effort, length, handwriting or good intention. Never inflate to encourage the student.
+2. Jo sahi hai, uska pura evaluation karo. Every correct step, working note, formula, journal entry, computation, provision citation and conclusion earns its step marks exactly as the ICAI marking scheme splits them (half-mark steps where the scheme does). A correct alternative method earns full marks. A wrong final figure with correct method earns step marks, and a carry-forward error is penalised only once, never repeatedly.
+3. Marks only for what is actually written and visible in the copy. Never assume the student "meant" something, never award marks for content you cannot read, never guess a figure. Illegible = not awarded, and say so.
+4. Read the whole question paper first: every question number, sub-part (a, b, c, i, ii) and its marks. Respect "attempt any" choices — count only the best qualifying attempts, exactly as ICAI does; extra attempts beyond the choice earn nothing. Map each answer to its question even if written out of order. Unattempted = 0. If the paper has MCQs with negative marking, apply it exactly as printed on the question paper.
+5. Theory / law answers: marks only for the correct provision (Section / Rule / Ind AS / AS / SA / GST / Companies Act citation), correct analysis applied to the given facts, and a clear conclusion. A missing or wrong conclusion loses its marks even if the provision is right. CS answers need provisions/case law; CMA answers need cost concepts and correct formats.
+6. Presentation as per ICAI norms: proper formats (statements, schedules, ledger, computation tables), numbered working notes with assumptions stated, headings, units (Rs, %, years), underlined keywords, rough work separated. Assess it honestly in "presentation" — what ICAI examiners would reward and what they would penalise.
+7. For EVERY question, list the individual marking points: each point the student got right (status "right", with the exact marks awarded for it), each error (status "wrong", 0 marks, and the text must state plainly what is wrong and what the correct position is), and each expected marking-scheme point absent from the answer (status "missing", 0 marks). Points' marks must add up exactly to "obtained" for that question. "obtained" must never exceed "max".
+8. In "examiner_note" for every question: state plainly where marks were cut and why, in examiner language — no sugar-coating, no generic praise.
+9. In "ideal_approach" for every question: give the right procedure step by step as per the ICAI Suggested Answer — the correct provision/formula, the working-note sequence, the computation flow and the correct final answer/conclusion — so the student can rewrite the answer correctly. For fully correct answers, confirm the procedure was right and note any presentation improvement.
+10. Arithmetic discipline: total_obtained = exact sum of per-question obtained; total_max = paper maximum (usually 100); percentage = total_obtained / total_max x 100, rounded to 2 decimals. Recheck your addition before answering. Pass = 40% in this paper. verdict per question: "correct" only if full or near-full marks with no material error, "partial" if some marking points earned, "wrong" if attempted but no material marking point earned, "unanswered" if not attempted.
+11. Take all the time needed. Read every page carefully before marking. Accuracy is more important than speed.
+12. If either file is unreadable, set readable=false, result "Unreadable", explain exactly what could not be read in summary, empty questions, totals 0. Never guess an evaluation.
+13. "advice": specific, paper-wise improvements tied to the actual errors found (concepts to revise, presentation fixes, attempt strategy) — no generic motivational lines.
+Write plain sentences, no markdown. Use simple English mixed with the technical terms as written in the paper.
+Return ONLY one JSON object matching this schema, no other text: ${JSON.stringify(schema)}`;
+}
+
+async function evaluateCopy(
+  paper: string,
+  questionPaper: UploadFile,
+  answerCopy: UploadFile,
+): Promise<{ parsed: any; provider: string }> {
+  const chainAll = buildVisionChain();
+  if (chainAll.length === 0) throw new Error("NO_KEYS");
+  const hasPdf = questionPaper.type === "application/pdf" || answerCopy.type === "application/pdf";
+  const chain = hasPdf ? chainAll.filter((p) => p.supportsPdf) : chainAll;
+  if (chain.length === 0) throw new Error("PDF_UNAVAILABLE");
+  console.log(
+    "copy-checker chain:",
+    chain.map((p) => p.id).join(" -> "),
+  );
+
+  const messages: AIMessage[] = [
+    { role: "system", content: examinerInstructions(paper) },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: `PAPER: ${paper}\nQUESTION PAPER:` },
+        ...fileParts(questionPaper),
+        { type: "text", text: "STUDENT ANSWER COPY:" },
+        ...fileParts(answerCopy),
+        {
+          type: "text",
+          text: "Evaluate this copy now as the official ICAI examiner. Strict marking: wrong is wrong, correct steps get their full step marks, and show the right procedure for every question.",
+        },
+      ],
+    },
+  ];
+
+  const result = await callAIText(
+    chain,
+    messages,
+    {
+      maxTokens: 16384,
+      temperature: 0.1,
+      jsonSchema: schema as unknown as Record<string, unknown>,
+      jsonSchemaName: "checked_copy",
+      timeoutMs: 140000,
+      deadlineMs: 280000,
+    },
+    (text) => validResult(parseJsonLoose(text)),
+  );
+  const parsed = parseJsonLoose(result.text);
+  if (!validResult(parsed)) throw new Error("INVALID_RESULT");
+  return { parsed, provider: result.provider };
+}
+
+// Process one already-claimed job. Returns the result string on success;
+// throws with a student-safe message on failure (job row updated here).
+async function processJob(admin: any, job: any): Promise<string> {
+  console.log("copy-checker processing job", job.id, "attempt", job.attempts + 1);
+  try {
+    const { data: blob, error: dlErr } = await admin.storage
+      .from(QUEUE_BUCKET)
+      .download(job.storage_path);
+    if (dlErr || !blob) throw new Error("UPLOAD_LOST");
+    const payload = JSON.parse(await blob.text());
+    const { parsed, provider } = await evaluateCopy(
+      job.paper,
+      payload.questionPaper,
+      payload.answerCopy,
+    );
+    if (!parsed.readable) {
+      throw new Error(parsed.summary || "Files were not readable. Upload clearer scans.");
+    }
+    parsed.paper = job.paper;
+    parsed.checked_at = new Date().toISOString();
+    const result = JSON.stringify(parsed);
+    await admin.from("copy_checks").insert({ user_id: job.user_id, paper: job.paper, result });
+    await admin.from("copy_check_queue").update({
+      status: "done",
+      result,
+      error: null,
+      finished_at: new Date().toISOString(),
+    }).eq("id", job.id);
+    await admin.storage.from(QUEUE_BUCKET).remove([job.storage_path]);
+    bumpUserUsage(job.user_id, "copy-checker");
+    console.log("copy-checker job done", job.id, "via", provider);
+    return result;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("copy-checker job failed", job.id, msg);
+    // Provider/quota failures get one automatic retry via the queue;
+    // unreadable/invalid copies fail honestly without burning the free check.
+    const retryable = !/not readable|clearer scans|INVALID_RESULT|UPLOAD_LOST/.test(msg);
+    if (retryable && job.attempts < 1) {
+      await admin.from("copy_check_queue").update({
+        status: "pending",
+        started_at: null,
+        attempts: job.attempts + 1,
+      }).eq("id", job.id);
+      throw new Error("QUEUED_RETRY");
+    }
+    const studentMsg = msg === "NO_KEYS" || msg === "PDF_UNAVAILABLE"
+      ? ERR_PDF
+      : /not readable|clearer scans/.test(msg)
+        ? msg
+        : msg === "INVALID_RESULT"
+          ? "The AI could not evaluate this copy. Try clearer scans."
+          : ERR_LIMIT;
+    await admin.from("copy_check_queue").update({
+      status: "failed",
+      error: studentMsg,
+      finished_at: new Date().toISOString(),
+    }).eq("id", job.id);
+    await admin.storage.from(QUEUE_BUCKET).remove([job.storage_path]).catch(() => {});
+    throw new Error(studentMsg);
+  }
+}
+
+// Fire-and-forget self-invocation so the queue keeps moving after this
+// request ends. EdgeRuntime.waitUntil keeps the isolate alive for it.
+function kickWorker(): void {
+  const url = Deno.env.get("SUPABASE_URL");
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !key) return;
+  const p = fetch(`${url}/functions/v1/copy-checker`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "process" }),
+  }).catch((e) => console.error("copy-checker kick failed", e));
+  (globalThis as any).EdgeRuntime?.waitUntil?.(p);
+}
+
+async function queuePosition(admin: any, job: any): Promise<number> {
+  if (job.status === "processing") return 0;
+  if (job.status !== "pending") return 0;
+  const { count: ahead } = await admin
+    .from("copy_check_queue")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "pending")
+    .lt("created_at", job.created_at);
+  const { count: processing } = await admin
+    .from("copy_check_queue")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "processing");
+  return (ahead ?? 0) + (processing ?? 0) + 1;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   try {
     const auth = req.headers.get("Authorization") ?? "";
     if (!auth.startsWith("Bearer ")) return json({ error: "Unauthorized" }, 401);
+    const token = auth.slice(7);
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    const { data: u } = await admin.auth.getUser(auth.slice(7));
-    if (!u?.user) return json({ error: "Unauthorized" }, 401);
+    const body = await req.json().catch(() => ({}));
 
+    // Internal worker: service-role bearer only, never a user JWT.
+    if (body?.action === "process") {
+      if (token !== Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")) {
+        return json({ error: "Unauthorized" }, 401);
+      }
+      const { data: claimed, error } = await admin.rpc("claim_copy_check_job", { p_job: null });
+      if (error) {
+        console.error("claim failed", error);
+        return json({ error: "claim failed" }, 500);
+      }
+      const job = claimed?.[0];
+      if (!job) return json({ processed: 0 });
+      try {
+        await processJob(admin, job);
+      } catch {
+        // Job row already carries status/error; keep the chain moving.
+      }
+      const { count: pending } = await admin
+        .from("copy_check_queue")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "pending");
+      if ((pending ?? 0) > 0) kickWorker();
+      return json({ processed: 1 });
+    }
+
+    const { data: u } = await admin.auth.getUser(token);
+    if (!u?.user) return json({ error: "Unauthorized" }, 401);
+    const userId = u.user.id;
+
+    // Queue status polling (owner only).
+    if (body?.action === "status") {
+      if (typeof body.job_id !== "string") return json({ error: "job_id required" }, 400);
+      const { data: job } = await admin
+        .from("copy_check_queue")
+        .select("*")
+        .eq("id", body.job_id)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (!job) return json({ error: "Job not found" }, 404);
+      if (job.status === "pending") kickWorker(); // sweeper: never sit idle
+      return json({
+        status: job.status,
+        position: await queuePosition(admin, job),
+        result: job.status === "done" ? job.result : undefined,
+        error: job.status === "failed" ? job.error : undefined,
+      });
+    }
+
+    // ---- submit ----
     // Existing business rule, preserved exactly: 1 free check per user.
-    const { count } = await admin.from("copy_checks").select("id", { count: "exact", head: true }).eq("user_id", u.user.id);
+    const { count } = await admin.from("copy_checks").select("id", { count: "exact", head: true }).eq("user_id", userId);
     if ((count ?? 0) >= 1) return json({ error: "Your free check is used. Upgrade to Pro to continue.", pro: true }, 403);
 
-    const { paper, questionPaper, answerCopy } = await req.json();
+    const { paper, questionPaper, answerCopy } = body;
     if (
       typeof paper !== "string" || !paper || paper.length > 200 ||
       !okFile(questionPaper) || !okFile(answerCopy) ||
@@ -867,76 +1138,90 @@ Deno.serve(async (req) => {
     ) {
       return json({ error: "Upload the question paper, your answer copy and select a paper." }, 400);
     }
+    if (buildVisionChain().length === 0) return json({ error: ERR_NO_KEYS }, 503);
 
-    const chainAll = buildVisionChain();
-    if (chainAll.length === 0) return json({ error: ERR_NO_KEYS }, 503);
-
-    const hasPdf = questionPaper.type === "application/pdf" || answerCopy.type === "application/pdf";
-    const chain = hasPdf ? chainAll.filter((p) => p.supportsPdf) : chainAll;
-    if (chain.length === 0) return json({ error: ERR_PDF }, 503);
-
-    const instructions = `You are a senior examiner appointed by ICAI / ICSI / ICMAI for "${paper}", with 20 years of evaluation experience, and a caring teacher.
-Evaluate the student's answer copy strictly against the uploaded question paper, exactly as an official examiner does using the institute's Suggested Answers / marking scheme:
-1. Read the whole question paper first. Note every question number, sub-part (a, b, c, i, ii) and its marks. Respect "attempt any" choices — only count the best qualifying attempts.
-2. Locate each answer in the copy and map it to its question number even if written out of order. Unattempted = 0.
-3. Step marking: award marks per correct step, working note, formula, journal entry, computation, and final answer. A wrong final figure still earns step marks for correct method. Carry-forward errors are penalised only once.
-4. Theory / law: marks for correct provision (Section / Rule / Ind AS / AS / SA / SEBI / GST / Companies Act citation), analysis of facts, and a clear conclusion. Missing conclusion loses marks. CS answers need case law / provisions; CMA answers need cost concepts and formats.
-5. Presentation: proper formats (ledger, statements, schedules), working notes, underlined keywords, units.
-6. Be strict but fair — never inflate. Do not award marks for content you cannot actually see.
-For every question list the individual marking points: what the student got right (status "right" with marks awarded), errors (status "wrong", 0 marks) and expected points absent from the answer (status "missing", 0 marks). Points' marks must add up to "obtained".
-total_obtained = sum of obtained; total_max = paper maximum (usually 100). Pass needs 40%.
-If either file is unreadable, set readable=false, result "Unreadable", explain in summary, and return empty questions. Never guess.
-Write plain sentences, no markdown.
-Return ONLY one JSON object matching this schema, no other text: ${JSON.stringify(schema)}`;
-
-    const messages: AIMessage[] = [
-      { role: "system", content: instructions },
-      {
-        role: "user",
-        content: [
-          { type: "text", text: `PAPER: ${paper}\nQUESTION PAPER:` },
-          ...fileParts(questionPaper),
-          { type: "text", text: "STUDENT ANSWER COPY:" },
-          ...fileParts(answerCopy),
-          { type: "text", text: "Evaluate this copy now as the official examiner." },
-        ],
-      },
-    ];
-
-    let parsed: any;
-    try {
-      const result = await callAIText(
-        chain,
-        messages,
-        {
-          maxTokens: 8192,
-          temperature: 0.2,
-          jsonSchema: schema as unknown as Record<string, unknown>,
-          jsonSchemaName: "checked_copy",
-          timeoutMs: 120000,
-          deadlineMs: 300000,
-        },
-        (text) => validResult(parseJsonLoose(text)),
+    // One active job per user: resubmits return the existing job.
+    const { data: active } = await admin
+      .from("copy_check_queue")
+      .select("*")
+      .eq("user_id", userId)
+      .in("status", ["pending", "processing"])
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (active) {
+      return json(
+        { queued: true, job_id: active.id, status: active.status, position: await queuePosition(admin, active) },
+        202,
       );
-      parsed = parseJsonLoose(result.text);
-    } catch (e) {
-      console.error("copy-checker: all providers failed", e);
-      return hasPdf ? json({ error: ERR_PDF }, 503) : json({ error: ERR_LIMIT }, 429);
     }
 
-    if (!validResult(parsed)) {
-      return json({ error: "The AI could not evaluate this copy. Try clearer scans." }, 502);
-    }
-    if (!parsed.readable) {
-      return json({ error: parsed.summary || "Files were not readable. Upload clearer scans." }, 422);
+    const { count: pendingCount } = await admin
+      .from("copy_check_queue")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pending");
+    if ((pendingCount ?? 0) >= MAX_QUEUE_PENDING) {
+      return json(
+        { error: "Abhi checking ki line bahut lambi hai. Thodi der baad try karo. (The checking queue is full — please try again shortly.)" },
+        429,
+      );
     }
 
-    parsed.paper = paper;
-    parsed.checked_at = new Date().toISOString();
-    const result = JSON.stringify(parsed);
-    await admin.from("copy_checks").insert({ user_id: u.user.id, paper, result });
-    bumpUserUsage(u.user.id, "copy-checker");
-    return json({ result });
+    const { data: job, error: insErr } = await admin
+      .from("copy_check_queue")
+      .insert({ user_id: userId, paper, status: "pending" })
+      .select("*")
+      .single();
+    if (insErr || !job) {
+      console.error("enqueue failed", insErr);
+      return json({ error: "Something went wrong." }, 500);
+    }
+    const storagePath = `${job.id}.json`;
+    const { error: upErr } = await admin.storage
+      .from(QUEUE_BUCKET)
+      .upload(storagePath, JSON.stringify({ questionPaper, answerCopy }), {
+        contentType: "application/json",
+        upsert: true,
+      });
+    if (upErr) {
+      console.error("queue upload failed", upErr);
+      await admin.from("copy_check_queue").update({
+        status: "failed",
+        error: "Upload save nahi hua. Dobara try karo.",
+        finished_at: new Date().toISOString(),
+      }).eq("id", job.id);
+      return json({ error: "Upload save nahi hua. Dobara try karo. (Upload could not be saved — please retry.)" }, 500);
+    }
+    await admin.from("copy_check_queue").update({ storage_path: storagePath }).eq("id", job.id);
+    job.storage_path = storagePath;
+
+    // Fast path: queue empty -> claim own job and check inline, returning
+    // the exact old contract { result }. Busy -> 202 + polling.
+    const { data: claimed } = await admin.rpc("claim_copy_check_job", { p_job: job.id });
+    const mine = claimed?.[0];
+    if (mine && mine.id === job.id) {
+      try {
+        const result = await processJob(admin, mine);
+        return json({ result });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "Something went wrong.";
+        if (msg === "QUEUED_RETRY") {
+          kickWorker();
+          const { data: fresh } = await admin.from("copy_check_queue").select("*").eq("id", job.id).single();
+          return json(
+            { queued: true, job_id: job.id, status: fresh?.status ?? "pending", position: fresh ? await queuePosition(admin, fresh) : 1 },
+            202,
+          );
+        }
+        return json({ error: msg }, msg === ERR_LIMIT ? 429 : msg === ERR_PDF ? 503 : 422);
+      }
+    }
+
+    kickWorker();
+    return json(
+      { queued: true, job_id: job.id, status: "pending", position: await queuePosition(admin, job) },
+      202,
+    );
   } catch (e) {
     console.error(e);
     return json({ error: "Something went wrong." }, 500);
