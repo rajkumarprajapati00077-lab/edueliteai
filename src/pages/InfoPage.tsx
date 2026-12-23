@@ -4,11 +4,11 @@ import { Logo } from "@/components/Logo";
 
 const content = {
   about: {
-    title: "About EduElite",
+    title: "About EduEliteAI",
     intro: "A focused study workspace for CA, CS and CMA students in India.",
     sections: [
       ["What you can do", "Explore syllabus chapters, plan an attempt, practise quizzes, prepare notes and ask the AI tutor to explain difficult concepts. Your study progress is tied to your account."],
-      ["Independent by design", "EduElite is an independent learning aid. ICAI, ICSI and ICMAI remain the authoritative sources for their respective syllabi, notifications, examination rules and results."],
+      ["Independent by design", "EduEliteAI, built by Team Apex AI Academy, is an independent learning aid. ICAI, ICSI and ICMAI remain the authoritative sources for their respective syllabi, notifications, examination rules and results."],
     ],
   },
   privacy: {
@@ -24,12 +24,14 @@ const content = {
   },
   terms: {
     title: "Terms of Service",
-    intro: "EduElite is a study aid, not an official examination service.",
+    intro: "EduEliteAI is a study aid, not an official examination service. We make no claim or guarantee of results.",
     sections: [
       ["Using the workspace", "Use the tools for lawful personal study. Keep your sign-in information secure and do not upload material that you do not have permission to use. Do not attempt to access another student's records or disrupt the service."],
       ["Study content", "AI-generated notes, explanations, quizzes, schedules and summaries can be incomplete or incorrect. Check important points against the latest official ICAI, ICSI or ICMAI material before relying on them for an examination."],
       ["Availability", "Features that depend on outside services or official websites can change or be temporarily unavailable. Exam dates and notices should always be confirmed with the relevant institute."],
-      ["Ownership and use", "You remain responsible for the material you submit. EduElite presents independently prepared study tools and does not claim endorsement by an institute or ownership of third-party course material."],
+      ["Ownership and use", "You remain responsible for the material you submit. All study material and community links belong to their respective owners; EduEliteAI does not claim ownership of third-party material or endorsement by any institute. Copyright in the platform, its design and its AI tools remains with EduEliteAI."],
+      ["Subscriptions", "No study material is sold on EduEliteAI. A subscription charge is only for our own services and AI tools. Subscribing is entirely your own decision; we do not ask or pressure anyone to subscribe."],
+      ["Faculty reviews and batch links", "Faculty references are for students' reference only. Reviews are bulk student reviews collected from Telegram, provided as received; we do not state whether a teacher is good or bad. Batch links are not sponsored and are provided only for your convenience."],
     ],
   },
   contact: {
@@ -37,7 +39,7 @@ const content = {
     intro: "Need help with your account or want to report an incorrect study resource? Reach out to us:",
     sections: [
       ["Email us", "axoflyr@proton.me — include the affected page, your course and a short description of what happened. Do not send passwords, recovery links, financial details or confidential client material."],
-      ["Official exam matters", "For registration, examination notices, results and syllabus changes, contact your institute directly through its official website. EduElite cannot change an institute's records or examination decisions."],
+      ["Official exam matters", "For registration, examination notices, results and syllabus changes, contact your institute directly through its official website. EduEliteAI cannot change an institute's records or examination decisions."],
     ],
   },
 } as const;
@@ -45,7 +47,7 @@ const content = {
 export default function InfoPage() {
   const { page } = useParams();
   const info = content[page as keyof typeof content];
-  if (!info) return <main className="min-h-screen p-8"><Link to="/">Back to EduElite</Link></main>;
+  if (!info) return <main className="min-h-screen p-8"><Link to="/">Back to EduEliteAI</Link></main>;
   return <div className="min-h-screen bg-background text-foreground">
     <header className="border-b border-border px-5 py-4"><div className="mx-auto max-w-3xl"><Logo /></div></header>
     <main id="main-content" className="mx-auto max-w-3xl px-5 py-12 sm:py-20">
