@@ -57,7 +57,7 @@ export const HeroVisual = () => {
         className="hidden md:block absolute right-[25%] bottom-[20%] w-60 md:w-64 glass-strong rounded-2xl p-4 shadow-3d [transform:rotateY(10deg)_rotateX(-4deg)_rotateZ(-5deg)] hover:[transform:rotateY(4deg)_rotateX(-2deg)] transition-transform duration-500"
       >
         <p className="text-[10px] uppercase tracking-widest text-accent">Bilingual Tutor</p>
-        <p className="text-sm mt-1.5 italic text-muted-foreground">"GST input credit ki conditions batao…"</p>
+        <p className="text-sm mt-1.5 italic text-muted-foreground">"Explain the conditions for GST input tax credit…"</p>
         <div className="mt-2 h-px bg-border" />
         <p className="text-sm mt-2 font-medium leading-snug">
           Sec 16(2) lays down four cumulative conditions for ITC eligibility…
