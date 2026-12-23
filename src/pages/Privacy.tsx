@@ -27,6 +27,7 @@ const disclaimerSections: Section[] = [
     body: [
       "All study material available through or linked from this platform belongs to its respective owners — the institutes, publishers, faculty members or other rights holders who created it. EduEliteAI does not claim ownership of any third-party material.",
       "Community links (for example Telegram or WhatsApp groups and channels) likewise belong to their respective owners and administrators. We only provide references to them for students' convenience.",
+      "Official material — such as ICAI RTP, MTP and PYQ papers — is published by the respective institute for students, and you can obtain it directly from the institute (for ICAI, through its Board of Studies portal) free of charge. Its listing here is only for convenience; you never need EduEliteAI to access official material.",
       "We do not represent that third-party material is licensed to us. If you are a rights owner and believe any material or link should not appear here, please use the takedown contact below and we will review and act on your request.",
     ],
   },
@@ -34,8 +35,9 @@ const disclaimerSections: Section[] = [
     id: "subscription",
     title: "What a subscription pays for",
     body: [
-      "No study material is sold on EduEliteAI. If you choose a paid plan, the subscription charge is only for our own services and AI tools — such as the AI tutor, the AI copy checker, planners, quizzes and the convenience of an organised workspace.",
-      "Taking a subscription is entirely your own decision. We do not ask, pressure or oblige anyone to subscribe, and the free parts of the platform remain available without payment. Please decide based on your own judgement and needs.",
+      "No study material is sold on EduEliteAI, and we do not claim ownership of it. If you choose a paid plan, the subscription charge is for EduEliteAI's own services and AI tools — such as the AI tutor, the AI copy checker, planners and quizzes — and for organised access and convenience: the attempt-wise papers library, search and filters, and downloads through this platform. The library listing is free to browse; downloading hosted papers and resources through EduEliteAI is part of the Pro subscription.",
+      "To be plain about it: you do not need a subscription to get official study material. ICAI publishes its RTP, MTP and PYQ papers free of charge on its Board of Studies portal, and other institutes publish their official material on their own websites. A subscription pays for our services, AI tools and the convenience of organised access here — not for the material itself.",
+      "Taking a subscription is entirely your own decision. We do not ask, pressure or oblige anyone to subscribe, and the free parts of the platform — including browsing the library listing — remain available without payment. Please decide based on your own judgement and needs.",
     ],
   },
   {
