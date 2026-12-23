@@ -73,21 +73,44 @@ const NotesHub = () => {
     );
   });
 
-  const openResource = (resource: Resource) => {
-    if (resource.access_tier === "pro" && !active) {
+  const openResource = async (resource: Resource) => {
+    if (resource.access_tier === "pro" && !active && !user) {
       toast.error("Full Platform Access is required for this resource.");
       return;
     }
-    if (resource.external_url) {
+    if (resource.external_url && resource.access_tier !== "pro") {
       window.open(resource.external_url, "_blank", "noopener,noreferrer");
       return;
     }
-    if (!resource.file_path) {
+    if (!resource.file_path && !resource.external_url) {
       toast.error("This resource is not available yet.");
       return;
     }
-    const { data } = supabase.storage.from("resource-files").getPublicUrl(resource.file_path);
-    window.open(data.publicUrl, "_blank", "noopener,noreferrer");
+    // Files live in a private bucket; the edge function checks the access
+    // tier (free = open, pro = active subscription/admin) and returns a
+    // short-lived signed URL. Open the tab first so popup blockers allow it.
+    const tab = window.open("", "_blank");
+    const { data, error } = await supabase.functions.invoke("resource-download", {
+      body: { resource_id: resource.id },
+    });
+    if (error || !data?.url) {
+      tab?.close();
+      let message = "This resource is not available yet.";
+      try {
+        const body = await (error as { context?: Response } | null)?.context?.json();
+        if (body?.error) message = body.error;
+      } catch {
+        // Keep the safe fallback message.
+      }
+      toast.error(message);
+      return;
+    }
+    if (tab) {
+      tab.opener = null;
+      tab.location.href = data.url;
+    } else {
+      window.open(data.url, "_blank", "noopener,noreferrer");
+    }
   };
 
   return (
