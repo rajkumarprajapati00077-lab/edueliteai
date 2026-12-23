@@ -166,7 +166,7 @@ const Chat = () => {
   const suggestions = [
     "Explain SA 700 vs SA 705 in simple Hindi, give exam answer in English",
     "GST: Input Tax Credit conditions under Sec 16 — short note",
-    "IND-AS 115 ke 5 steps Hindi me batao, English me likh ke do",
+    "Explain the 5 steps of Ind AS 115 in simple Hindi",
   ];
 
   return (
