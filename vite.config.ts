@@ -24,10 +24,46 @@ export default defineConfig(({ mode }) => ({
         this.emitFile({ type: "asset", fileName: ".htaccess", source: rewriteRules });
       },
     },
+    {
+      // pdf.js worker as a stable-named .js asset. The default ?url import
+      // emits pdf.worker.min-[hash].mjs, which InfinityFree fails to serve
+      // (live error: "Setting up fake worker failed: Failed to fetch
+      // dynamically imported module .../pdf.worker.min-CIqJB0yW.mjs").
+      // Copied from the installed pdfjs-dist at build time, so the worker
+      // version always matches the pdf.js API version in the bundle.
+      name: "pdf-worker-js",
+      generateBundle() {
+        const worker = fs.readFileSync(
+          path.resolve(__dirname, "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"),
+          "utf-8"
+        );
+        this.emitFile({ type: "asset", fileName: "assets/pdf.worker.min.js", source: worker });
+      },
+      configureServer(server) {
+        server.middlewares.use("/assets/pdf.worker.min.js", (_req, res) => {
+          res.setHeader("Content-Type", "text/javascript");
+          res.end(
+            fs.readFileSync(
+              path.resolve(__dirname, "node_modules/pdfjs-dist/build/pdf.worker.min.mjs")
+            )
+          );
+        });
+      },
+    },
     VitePWA({
       registerType: "autoUpdate",
       devOptions: { enabled: false },
-      workbox: { navigateFallbackDenylist: [/^\/~oauth/] },
+      workbox: {
+        navigateFallbackDenylist: [/^\/~oauth/],
+        // Take over immediately on deploy and drop old precaches so users
+        // never run a stale index.html pointing at old hashed assets.
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
+        // 1.3 MB worker is fetched on demand by the copy checker only;
+        // do not precache it for every visitor.
+        globIgnores: ["**/pdf.worker.min.js"],
+      },
       manifest: {
         name: "EduElite — AI Study Workspace",
         short_name: "EduElite",
