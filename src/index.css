@@ -125,6 +125,14 @@
   .tool-tile svg { transition: transform 220ms ease; }
   .tool-tile:hover svg { transform: translateY(-2px) rotate(-4deg); }
   .institute-track { width: max-content; animation: institute-scroll 26s linear infinite; }
+  /* Temporary winter look (src/lib/winterTheme.ts): frosty hero glow only,
+     sits on top of the locked theme and is removed with the flag. */
+  .winter-hero-glow {
+    background:
+      radial-gradient(560px 300px at 12% -40px, hsl(205 85% 82% / 0.55), transparent 70%),
+      radial-gradient(680px 340px at 88% -60px, hsl(200 90% 86% / 0.5), transparent 70%),
+      linear-gradient(to bottom, hsl(205 80% 92% / 0.45), transparent 55%);
+  }
   .institute-marquee:hover .institute-track, .institute-marquee:focus-within .institute-track { animation-play-state: paused; }
   @keyframes institute-scroll { to { transform: translateX(-50%); } }
 }
