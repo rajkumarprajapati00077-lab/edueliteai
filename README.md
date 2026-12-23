@@ -1,6 +1,6 @@
 EduEliteAI
 The AI Study Workspace for CA, CS & CMA Students
-🌐 Live app: https://edueliteai.vercel.app
+🌐 Live app: https://edueliteai.site.je
 EduEliteAI is a free AI-powered study workspace built for Indian CA, CS and CMA aspirants. One place to learn, practise and prepare — with an AI tutor, ICAI-style copy checker, paper predictor, planners, quizzes, notes, and a full RTP / MTP / PYQ papers library.
 ✨ Features
 #
