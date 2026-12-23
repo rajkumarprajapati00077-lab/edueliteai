@@ -8,7 +8,8 @@
 // non-Gemini providers go first; Gemini is the safety net and becomes the
 // only/first provider automatically when no other key exists):
 //   legacy AI_* slot -> NVIDIA NIM -> Z.AI -> Groq -> Cloudflare ->
-//   OpenRouter :free -> legacy AI_FALLBACK_* slot -> Gemini Flash-Lite
+//   OpenRouter :free -> legacy AI_FALLBACK_* slot -> Gemini Flash-Lite ->
+//   Pollinations Classic (no key, LAST RESORT only, see below)
 // Vision chain (Copy Checker):
 //   Gemini Flash-Lite -> OpenRouter Nemotron VL :free -> NVIDIA NIM VL ->
 //   Z.AI GLM-4.6V-Flash -> Cloudflare vision
@@ -27,7 +28,22 @@
 //   GEMINI_MODEL, GEMINI_VISION_MODEL, NVIDIA_MODEL, NVIDIA_VISION_MODEL,
 //   ZAI_MODEL, ZAI_VISION_MODEL, GROQ_MODEL, CLOUDFLARE_MODEL,
 //   CLOUDFLARE_VISION_MODEL, OPENROUTER_MODEL, OPENROUTER_VISION_MODEL,
-//   AI_MODEL (legacy slot), AI_FALLBACK_MODEL (legacy fallback slot).
+//   AI_MODEL (legacy slot), AI_FALLBACK_MODEL (legacy fallback slot),
+//   POLLINATIONS_MODEL (no-key slot). Set POLLINATIONS_DISABLED=1 to switch
+//   the no-key slot off without a redeploy.
+//
+// Pollinations Classic (added 23 Dec 2026, raj's "sab free me" order): the
+// official no-signup/no-key tier at text.pollinations.ai (APIDOCS in
+// github.com/pollinations/pollinations). Limits per IP: one text request at
+// a time, at least 45s apart, max 100 replies/day (reset 00:00 UTC), prompt
+// <=16,000 chars, reply <=1,500 tokens; beyond that HTTP 402. Best-effort,
+// no uptime guarantee. CRITICAL: the limit is per IP, and every student
+// request leaves from this edge function's egress IP, so ALL students share
+// ONE 100/day, 1-per-45s bucket. This is an emergency bridge so the tutor
+// answers before raj adds Gemini/NVIDIA keys — it sits LAST in the chain,
+// after every keyed provider, and must never become the primary. We respect
+// the limit as-is: no IP rotation, no retry hammering (ToS bans evading
+// rate limits).
 
 export type AIPart =
   | { type: "text"; text: string }
@@ -47,6 +63,12 @@ export type Provider = {
   apiKey: string;
   model: string;
   supportsPdf: boolean;
+  // No-key/limited providers (Pollinations Classic):
+  noAuth?: boolean; // send no Authorization header at all
+  noStream?: boolean; // answer non-streaming, wrap into SSE for the frontend
+  promptCharLimit?: number; // trim history to fit this many prompt chars
+  replyTokenCap?: number; // never ask for more output tokens than this
+  timeoutFloorMs?: number; // minimum per-attempt timeout (slow pacing)
 };
 
 export const ERR_LIMIT =
@@ -154,6 +176,28 @@ function cloudflareProvider(model: string): Provider | null {
   };
 }
 
+// Official no-key tier; joins the tutor chain last unless switched off.
+// Model id from GET https://text.pollinations.ai/models (anonymous tier,
+// verified 23 Dec 2026); the catalog rotates, so POLLINATIONS_MODEL can
+// override without a code change.
+function pollinationsProvider(): Provider | null {
+  if (env("POLLINATIONS_DISABLED")) return null;
+  return {
+    id: "pollinations",
+    label: "pollinations",
+    kind: "openai",
+    baseUrl: "https://text.pollinations.ai/openai",
+    apiKey: "",
+    model: env("POLLINATIONS_MODEL") ?? "openai-fast",
+    supportsPdf: false,
+    noAuth: true,
+    noStream: true,
+    promptCharLimit: 15000, // official cap is 16,000 chars; keep headroom
+    replyTokenCap: 1500,
+    timeoutFloorMs: 90000, // a request may wait ~45s for its free slot
+  };
+}
+
 const present = (list: (Provider | null)[]): Provider[] =>
   list.filter((p): p is Provider => p !== null);
 
@@ -188,8 +232,11 @@ export function buildTutorChain(): Provider[] {
       env("OPENROUTER_MODEL") ?? "google/gemma-4-31b-it:free",
     ),
     legacyProvider("legacy-fallback", "AI_FALLBACK_API_KEY", "AI_FALLBACK_BASE_URL", "AI_FALLBACK_MODEL"),
-    // Gemini last for chat: its free quota is reserved for Copy Checker.
+    // Gemini near-last for chat: its free quota is reserved for Copy Checker.
     geminiProvider(env("GEMINI_MODEL") ?? "gemini-3.5-flash-lite"),
+    // LAST RESORT, no key: shared per-IP bucket (see header). Only reached
+    // when every keyed provider is missing or has failed.
+    pollinationsProvider(),
   ]);
 }
 
@@ -318,7 +365,7 @@ async function fetchWithTimeout(
 function providerHeaders(p: Provider): Record<string, string> {
   const h: Record<string, string> = { "Content-Type": "application/json" };
   if (p.kind === "gemini") h["x-goog-api-key"] = p.apiKey;
-  else h["Authorization"] = `Bearer ${p.apiKey}`;
+  else if (!p.noAuth) h["Authorization"] = `Bearer ${p.apiKey}`;
   if (p.id === "openrouter") {
     h["HTTP-Referer"] = "https://edueliteai.site.je";
     h["X-Title"] = "EduEliteAI";
@@ -326,12 +373,36 @@ function providerHeaders(p: Provider): Record<string, string> {
   return h;
 }
 
+// Fit messages into a provider's prompt-char budget: keep the system
+// prompt, then the most recent turns that fit; the final user message is
+// always kept (truncated only if it alone busts the budget).
+function fitMessages(messages: AIMessage[], limit: number): AIMessage[] {
+  const size = (m: AIMessage) =>
+    typeof m.content === "string" ? m.content.length : JSON.stringify(m.content).length;
+  const system = messages.filter((m) => m.role === "system");
+  const rest = messages.filter((m) => m.role !== "system");
+  let budget = limit - system.reduce((n, m) => n + size(m), 0);
+  const kept: AIMessage[] = [];
+  for (let i = rest.length - 1; i >= 0; i--) {
+    const s = size(rest[i]);
+    if (s <= budget) {
+      kept.unshift(rest[i]);
+      budget -= s;
+    } else if (kept.length === 0 && typeof rest[i].content === "string" && budget > 200) {
+      kept.unshift({ ...rest[i], content: (rest[i].content as string).slice(-(budget - 200)) });
+      budget = 0;
+    }
+  }
+  return [...system, ...kept];
+}
+
 async function callProviderText(
   p: Provider,
   messages: AIMessage[],
   opts: CallOpts,
 ): Promise<string> {
-  const timeoutMs = opts.timeoutMs ?? 60000;
+  const timeoutMs = Math.max(opts.timeoutMs ?? 60000, p.timeoutFloorMs ?? 0);
+  if (p.promptCharLimit) messages = fitMessages(messages, p.promptCharLimit);
   if (p.kind === "gemini") {
     const resp = await fetchWithTimeout(
       `${p.baseUrl}/models/${p.model}:generateContent`,
@@ -355,7 +426,7 @@ async function callProviderText(
     model: p.model,
     messages: toOpenAIMessages(messages),
     temperature: opts.temperature ?? 0.4,
-    max_tokens: opts.maxTokens ?? 4096,
+    max_tokens: Math.min(opts.maxTokens ?? 4096, p.replyTokenCap ?? Infinity),
   };
   const attempts: Record<string, unknown>[] = [];
   if (opts.jsonSchema) {
@@ -385,13 +456,17 @@ async function callProviderText(
       if (resp.status === 400 && attempts.length > 1) continue;
       throw lastErr;
     }
-    const data = await resp.json();
+    const raw = await resp.text();
+    let data: any = null;
+    try { data = JSON.parse(raw); } catch { /* plain-text answer */ }
     const content = data?.choices?.[0]?.message?.content;
     const text = typeof content === "string"
       ? content
       : Array.isArray(content)
         ? content.map((c: any) => c?.text ?? "").join("")
-        : "";
+        : data === null
+          ? raw // no-key endpoint may answer plain text
+          : "";
     if (!text.trim()) throw new Error(`${p.id} empty response`);
     return text;
   }
@@ -413,6 +488,7 @@ export async function callAIText(
     try {
       const text = await callProviderText(p, messages, opts);
       if (validate && !validate(text)) throw new Error(`${p.id} invalid output`);
+      console.log("AI provider ok:", p.id, p.model);
       countUsage(p.id);
       return { text, provider: p.id, model: p.model };
     } catch (e) {
@@ -441,6 +517,26 @@ export async function callAIStream(
   for (const p of chain) {
     if (Date.now() > deadline) break;
     try {
+      if (p.noStream) {
+        // e.g. Pollinations Classic: one non-streaming call, re-emitted in
+        // the exact SSE shape the Chat page parses.
+        const text = await callProviderText(p, messages, opts);
+        console.log("AI stream provider ok:", p.id, p.model);
+        countUsage(p.id);
+        const enc = new TextEncoder();
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              enc.encode(
+                `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`,
+              ),
+            );
+            controller.enqueue(enc.encode("data: [DONE]\n\n"));
+            controller.close();
+          },
+        });
+        return { stream, provider: p.id, model: p.model };
+      }
       const resp = p.kind === "gemini"
         ? await fetchWithTimeout(
             `${p.baseUrl}/models/${p.model}:streamGenerateContent?alt=sse`,
@@ -467,6 +563,7 @@ export async function callAIStream(
             opts.timeoutMs ?? 30000,
           );
       if (!resp.ok || !resp.body) throw new Error(`${p.id} HTTP ${resp.status}`);
+      console.log("AI stream provider ok:", p.id, p.model);
       countUsage(p.id);
       return { stream: normalizeSSE(resp.body, p.kind), provider: p.id, model: p.model };
     } catch (e) {
