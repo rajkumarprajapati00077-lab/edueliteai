@@ -9,6 +9,7 @@ import { AuthProvider } from "./contexts/AuthContext";
 import { RequireAuth } from "./components/RequireAuth";
 import { RequireAdmin } from "./components/RequireAdmin";
 import { ThemeProvider } from "./contexts/ThemeContext";
+import { WinterSnow } from "./components/WinterSnow";
 
 // Eagerly load the landing page (above-the-fold) to keep first paint fast,
 // lazy-load every other route to slash the initial JS bundle.
@@ -95,6 +96,7 @@ const App = () => (
   <QueryClientProvider client={queryClient}>
     <ThemeProvider>
       <TooltipProvider>
+        <WinterSnow />
         <Toaster />
         <Sonner />
         <BrowserRouter>
