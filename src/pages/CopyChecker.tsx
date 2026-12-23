@@ -88,12 +88,12 @@ const CopyChecker = () => {
       if (data?.queued && data?.job_id) {
         // Queue busy: poll position until the examiner finishes this copy.
         setQueueMsg(data.position > 1
-          ? `Line me hai — aapka number ${data.position} hai. Examiner ek-ek copy dhyaan se check karta hai.`
-          : "Examiner aapki copy check kar raha hai…");
+          ? `You are in the queue — your position is ${data.position}. Each copy is checked carefully, one at a time.`
+          : "Your copy is being checked…");
         const started = Date.now();
         for (;;) {
           await new Promise((r) => setTimeout(r, 10000));
-          if (Date.now() - started > 30 * 60 * 1000) throw new Error("Checking me bahut time lag raha hai. Page refresh karke phir dekho — result save ho jayega.");
+          if (Date.now() - started > 30 * 60 * 1000) throw new Error("Checking is taking longer than usual. Please refresh the page and check again — your result will be saved.");
           const { data: st, error: stErr } = await supabase.functions.invoke("copy-checker", {
             body: { action: "status", job_id: data.job_id },
           });
@@ -105,8 +105,8 @@ const CopyChecker = () => {
           }
           if (st?.status === "failed") { setQueueMsg(""); throw new Error(st.error || "Evaluation failed."); }
           setQueueMsg(st?.status === "processing" || st?.position <= 1
-            ? "Examiner aapki copy check kar raha hai…"
-            : `Line me hai — aapka number ${st?.position} hai. Examiner ek-ek copy dhyaan se check karta hai.`);
+            ? "Your copy is being checked…"
+            : `You are in the queue — your position is ${st?.position}. Each copy is checked carefully, one at a time.`);
         }
       }
       setResult(data.result); setLocked(true);
