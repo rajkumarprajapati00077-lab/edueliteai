@@ -17,7 +17,7 @@ type RouteSeo = { title: string; description: string; index?: boolean };
 const DEFAULT: RouteSeo = {
   title: "EduEliteAI — AI Study Workspace for CA, CS & CMA Students",
   description:
-    "Free AI study workspace for CA, CS and CMA aspirants: AI tutor, ICAI RTP/MTP/PYQ papers library, AI copy checker, notes hub, study planner and quizzes.",
+    "AI study workspace for CA, CS and CMA aspirants: AI tutor, ICAI RTP/MTP/PYQ papers library (free to browse, downloads with Pro), AI copy checker, notes hub and quizzes. Core tools free with an account.",
 };
 
 const ROUTES: Record<string, RouteSeo> = {
@@ -25,7 +25,7 @@ const ROUTES: Record<string, RouteSeo> = {
   "/notes-hub": {
     title: "Notes Hub — CA, CS & CMA Study Material | EduEliteAI",
     description:
-      "Browse CA, CS and CMA study resources in one place: notes, PDFs and ebooks for Foundation, Inter and Final preparation.",
+      "Browse CA, CS and CMA study resources in one place: notes, PDFs and ebooks for Foundation, Inter and Final. Listing free to browse; Pro downloads with a subscription.",
   },
   "/community": {
     title: "Student Community — CA, CS & CMA | EduEliteAI",
@@ -45,12 +45,12 @@ const ROUTES: Record<string, RouteSeo> = {
   "/papers": {
     title: "ICAI RTP, MTP & PYQ Papers Library | EduEliteAI",
     description:
-      "ICAI Revision Test Papers (RTP), Mock Test Papers (MTP) and previous year question papers (PYQ) for CA Foundation, Inter and Final, with filters by course, subject and attempt.",
+      "ICAI Revision Test Papers (RTP), Mock Test Papers (MTP) and previous year question papers (PYQ) for CA Foundation, Inter and Final, filtered by course, subject and attempt. Listing free to browse; downloads with Pro. Official papers are also free from ICAI.",
   },
   "/pro": {
     title: "EduEliteAI Pro — Full Platform Access for CA, CS & CMA Students",
     description:
-      "Unlock every EduEliteAI Pro benefit: full papers library, AI tools and premium study features for CA, CS and CMA aspirants.",
+      "Unlock EduEliteAI Pro: organised papers-library downloads, AI tools and premium study features for CA, CS and CMA aspirants. Official institute material remains free from the institute.",
   },
   "/privacy": {
     title: "Privacy Policy & Disclaimer | EduEliteAI",
