@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, Clock, Mail, QrCode, ShieldCheck, Sparkles } from "lucide-react";
+import { Check, Clock, Copy, Mail, QrCode, ShieldCheck, Smartphone, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
@@ -24,6 +24,7 @@ const Pro = () => {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,8 +55,19 @@ const Pro = () => {
     if (!selectedPlan) return "";
     const amount = (selectedPlan.price_paise / 100).toFixed(2);
     const note = `EduElite ${selectedPlan.name}`;
-    return `upi://pay?pa=${FAMPAY_UPI}&pn=EduElite&am=${amount}&cu=INR&tn=${encodeURIComponent(note)}`;
+    return `upi://pay?pa=${FAMPAY_UPI}&pn=EduEliteAI&am=${amount}&cu=INR&tn=${encodeURIComponent(note)}`;
   }, [selectedPlan]);
+
+  const copyUpiId = async () => {
+    try {
+      await navigator.clipboard.writeText(FAMPAY_UPI);
+      setCopied(true);
+      toast.success("UPI ID copy ho gayi");
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Copy nahi hua, UPI ID manually likh lo: " + FAMPAY_UPI);
+    }
+  };
 
   const submitPayment = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -104,6 +116,17 @@ const Pro = () => {
               <p className="mx-auto mt-3 max-w-xl text-sm text-muted-foreground">
                 Pay with your FamPay UPI ID, submit the UTR, and the admin will verify the payment before activating Pro.
               </p>
+              <div className="mx-auto mt-5 grid max-w-3xl gap-3 text-left sm:grid-cols-3">
+                {[
+                  "1. Plan chuno — ₹99 Full Platform sabse best hai",
+                  "2. QR scan karo ya UPI ID par pay karo (FamPay / GPay / PhonePe, koi bhi UPI app chalega)",
+                  "3. Payment ke baad UTR number yahan submit karo — admin verify karke Pro activate kar dega",
+                ].map((step) => (
+                  <div key={step} className="rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">
+                    {step}
+                  </div>
+                ))}
+              </div>
             </div>
 
             {active && !subscriptionLoading && (
@@ -173,7 +196,16 @@ const Pro = () => {
                       </div>
                       <div>
                         <p className="text-xs uppercase tracking-widest text-muted-foreground">FamPay UPI ID</p>
-                        <p className="mt-1 break-all font-mono text-lg font-semibold">{FAMPAY_UPI}</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <p className="break-all font-mono text-lg font-semibold">{FAMPAY_UPI}</p>
+                          <Button type="button" variant="outline" size="sm" onClick={copyUpiId} className="rounded-lg">
+                            {copied ? <Check className="mr-1 h-3.5 w-3.5 text-success" /> : <Copy className="mr-1 h-3.5 w-3.5" />}
+                            {copied ? "Copied" : "Copy"}
+                          </Button>
+                        </div>
+                        <a href={qrValue} className="mt-3 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground sm:hidden">
+                          <Smartphone className="h-4 w-4" /> UPI app se pay karo
+                        </a>
                         <p className="mt-3 text-sm text-muted-foreground">
                           Scan this QR from any UPI app and pay{" "}
                           <strong className="text-foreground">
