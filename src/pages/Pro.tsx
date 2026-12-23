@@ -62,10 +62,10 @@ const Pro = () => {
     try {
       await navigator.clipboard.writeText(FAMPAY_UPI);
       setCopied(true);
-      toast.success("UPI ID copy ho gayi");
+      toast.success("UPI ID copied");
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error("Copy nahi hua, UPI ID manually likh lo: " + FAMPAY_UPI);
+      toast.error("Could not copy. Please note the UPI ID manually: " + FAMPAY_UPI);
     }
   };
 
@@ -118,9 +118,9 @@ const Pro = () => {
               </p>
               <div className="mx-auto mt-5 grid max-w-3xl gap-3 text-left sm:grid-cols-3">
                 {[
-                  "1. Plan chuno — ₹99 Full Platform sabse best hai",
-                  "2. QR scan karo ya UPI ID par pay karo (FamPay / GPay / PhonePe, koi bhi UPI app chalega)",
-                  "3. Payment ke baad UTR number yahan submit karo — admin verify karke Pro activate kar dega",
+                  "1. Choose a plan — the ₹99 Full Platform plan is the most popular",
+                  "2. Scan the QR code or pay to the UPI ID (FamPay, GPay, PhonePe — any UPI app works)",
+                  "3. After payment, submit your UTR number here — our team will verify it and activate Pro",
                 ].map((step) => (
                   <div key={step} className="rounded-2xl border border-border bg-card p-4 text-sm text-muted-foreground">
                     {step}
@@ -204,7 +204,7 @@ const Pro = () => {
                           </Button>
                         </div>
                         <a href={qrValue} className="mt-3 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground sm:hidden">
-                          <Smartphone className="h-4 w-4" /> UPI app se pay karo
+                          <Smartphone className="h-4 w-4" /> Pay with a UPI app
                         </a>
                         <p className="mt-3 text-sm text-muted-foreground">
                           Scan this QR from any UPI app and pay{" "}
