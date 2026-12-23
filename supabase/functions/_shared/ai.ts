@@ -11,8 +11,19 @@
 //   OpenRouter :free -> legacy AI_FALLBACK_* slot -> Gemini Flash-Lite ->
 //   Pollinations Classic (no key, LAST RESORT only, see below)
 // Vision chain (Copy Checker):
-//   Gemini Flash-Lite -> OpenRouter Nemotron VL :free -> NVIDIA NIM VL ->
-//   Z.AI GLM-4.6V-Flash -> Cloudflare vision
+//   Gemini dedicated copy-check key -> Gemini tutor keys (fallback) ->
+//   OpenRouter Nemotron VL :free -> NVIDIA NIM VL -> Z.AI GLM-4.6V-Flash ->
+//   Cloudflare vision
+//
+// Gemini key slots (raj added 3 keys, 23 Dec 2026; rotation on 429/quota):
+//   GEMINI_API_KEY + GEMINI_API_KEY_2  -> tutor/all other features (rotated)
+//   GEMINI_API_KEY_3                   -> RESERVED for Copy Checking only;
+//      tutor chain never touches it, so copy-check quota stays protected.
+//   COPY_CHECKER_GEMINI_KEY (optional) -> if set, it becomes the dedicated
+//      copy-check key instead of GEMINI_API_KEY_3.
+// Provider ids carry the secret NAME (never the value), e.g.
+// "gemini[GEMINI_API_KEY_3]", so function_logs show exactly which key slot
+// answered or failed.
 // Raw PDF input is Gemini-only; other vision providers take images. The
 // live frontend already renders PDF pages to JPEG images before calling
 // copy-checker, so fallbacks still work for PDF uploads from the site.
@@ -146,18 +157,42 @@ function openaiProvider(
   return { id, label: id, kind: "openai", baseUrl: url, apiKey, model, supportsPdf: false };
 }
 
-function geminiProvider(model: string): Provider | null {
-  const apiKey = env("GEMINI_API_KEY");
+function geminiProvider(model: string, keyName: string): Provider | null {
+  const apiKey = env(keyName);
   if (!apiKey) return null;
   return {
-    id: "gemini",
-    label: "gemini",
+    id: `gemini[${keyName}]`,
+    label: `gemini[${keyName}]`,
     kind: "gemini",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
     apiKey,
     model,
     supportsPdf: true,
   };
+}
+
+// Tutor/other features rotate over these two keys only. GEMINI_API_KEY_3 is
+// deliberately absent: it is reserved for Copy Checking (see header).
+const TUTOR_GEMINI_KEYS = ["GEMINI_API_KEY", "GEMINI_API_KEY_2"];
+
+function tutorGeminiProviders(model: string): Provider[] {
+  const slots = present(TUTOR_GEMINI_KEYS.map((k) => geminiProvider(model, k)));
+  // Rotate the starting key minute by minute so both keys share the load;
+  // a 429/quota failure still fails over to the next key in the chain.
+  if (slots.length > 1 && Math.floor(Date.now() / 60000) % 2 === 1) slots.reverse();
+  return slots;
+}
+
+// Copy Checking: dedicated key first (COPY_CHECKER_GEMINI_KEY if raj sets it,
+// else GEMINI_API_KEY_3), then the tutor keys as emergency fallback so a
+// copy is never stuck just because the dedicated key hit its daily quota.
+function copyCheckerGeminiProviders(model: string): Provider[] {
+  const dedicated = env("COPY_CHECKER_GEMINI_KEY")
+    ? "COPY_CHECKER_GEMINI_KEY"
+    : "GEMINI_API_KEY_3";
+  return present(
+    [dedicated, ...TUTOR_GEMINI_KEYS].map((k) => geminiProvider(model, k)),
+  );
 }
 
 function cloudflareProvider(model: string): Provider | null {
@@ -232,8 +267,10 @@ export function buildTutorChain(): Provider[] {
       env("OPENROUTER_MODEL") ?? "google/gemma-4-31b-it:free",
     ),
     legacyProvider("legacy-fallback", "AI_FALLBACK_API_KEY", "AI_FALLBACK_BASE_URL", "AI_FALLBACK_MODEL"),
-    // Gemini near-last for chat: its free quota is reserved for Copy Checker.
-    geminiProvider(env("GEMINI_MODEL") ?? "gemini-3.5-flash-lite"),
+    // Gemini near-last for chat (non-Gemini volume first), rotating over
+    // GEMINI_API_KEY + GEMINI_API_KEY_2; GEMINI_API_KEY_3 is reserved for
+    // Copy Checking and never used here.
+    ...tutorGeminiProviders(env("GEMINI_MODEL") ?? "gemini-3.5-flash-lite"),
     // LAST RESORT, no key: shared per-IP bucket (see header). Only reached
     // when every keyed provider is missing or has failed.
     pollinationsProvider(),
@@ -242,7 +279,10 @@ export function buildTutorChain(): Provider[] {
 
 export function buildVisionChain(): Provider[] {
   return present([
-    geminiProvider(env("GEMINI_VISION_MODEL") ?? env("GEMINI_MODEL") ?? "gemini-3.5-flash-lite"),
+    // Dedicated copy-check key first, tutor keys as fallback (see header).
+    ...copyCheckerGeminiProviders(
+      env("GEMINI_VISION_MODEL") ?? env("GEMINI_MODEL") ?? "gemini-3.5-flash-lite",
+    ),
     openaiProvider(
       "openrouter",
       "OPENROUTER_API_KEY",
