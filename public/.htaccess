@@ -1,3 +1,16 @@
+# .mjs must be served as JavaScript or browsers refuse module workers.
+# (The PDF worker itself now ships as .js; this is belt-and-braces.)
+AddType text/javascript .mjs
+
+# Never cache the app shell / service worker / stable-named PDF worker,
+# so a new deploy is picked up immediately instead of serving a stale
+# index.html that references old hashed assets.
+<IfModule mod_headers.c>
+  <FilesMatch "^(index\.html|sw\.js|manifest\.webmanifest|pdf\.worker\.min\.js)$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </FilesMatch>
+</IfModule>
+
 RewriteEngine On
 RewriteBase /
 
