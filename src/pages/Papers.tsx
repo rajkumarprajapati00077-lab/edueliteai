@@ -5,10 +5,10 @@ import { MobileNav } from "@/components/MobileNav";
 import { PageTransition } from "@/components/PageTransition";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { IcaiPapersLibrary, type IcaiPaperType } from "@/components/IcaiPapersLibrary";
 import {
   COURSES,
   SUBJECTS,
-  PAPERS,
   ATTEMPTS,
   PAPER_TYPE_LABELS,
   PAPER_TYPE_DESCRIPTIONS,
@@ -17,25 +17,28 @@ import {
   type PaperType,
 } from "@/data/papers";
 
-const TABS: { id: PaperType; label: string; icon: string }[] = [
+const TABS: { id: IcaiPaperType; label: string; icon: string }[] = [
   { id: "rtp", label: "RTP", icon: "📝" },
   { id: "mtp1", label: "MTP I", icon: "⏱️" },
   { id: "mtp2", label: "MTP II", icon: "⏱️" },
   { id: "pyq", label: "PYQ", icon: "📜" },
+  { id: "sa", label: "Answers", icon: "✅" },
 ];
 
 const Papers = () => {
-  const [course, setCourse] = useState<Course>("CA Final");
-  const [tab, setTab] = useState<PaperType>("mtp1");
+  const [course, setCourse] = useState<Course>("CA Inter");
+  const [tab, setTab] = useState<IcaiPaperType>("rtp");
   const [subject, setSubject] = useState<string>("all");
   const [attempt, setAttempt] = useState<string>("all");
 
+  // Static entries are MTP portal links only; RTP / PYQ / suggested
+  // answers are hosted in the catalog library below.
   const papers = getPapers(
     course,
-    tab,
+    tab === "mtp1" || tab === "mtp2" ? tab : "mtp1",
     subject === "all" ? undefined : subject,
     attempt === "all" ? undefined : attempt
-  );
+  ).filter(() => tab === "mtp1" || tab === "mtp2");
   const subjects = SUBJECTS[course];
 
   return (
@@ -53,7 +56,7 @@ const Papers = () => {
               <div>
                 <h1 className="font-display text-3xl">RTP · MTP · PYQ Papers</h1>
                 <p className="text-sm text-muted-foreground">
-                  Official ICAI practice material — revision papers, mock tests & past exams.
+                  Official ICAI RTP, PYQ & suggested answers hosted attempt-wise; MTP via the ICAI portal. Downloads are Pro.
                 </p>
               </div>
             </div>
@@ -76,7 +79,7 @@ const Papers = () => {
             </div>
 
             {/* Type tabs */}
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
               {TABS.map((t) => (
                 <button
                   key={t.id}
@@ -90,13 +93,13 @@ const Papers = () => {
                   <div className="text-2xl">{t.icon}</div>
                   <div className="mt-1 font-semibold">{t.label}</div>
                   <div className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-                    {PAPER_TYPE_LABELS[t.id]}
+                    {t.id === "sa" ? "Suggested Answers" : PAPER_TYPE_LABELS[t.id as PaperType]}
                   </div>
                 </button>
               ))}
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              {PAPER_TYPE_DESCRIPTIONS[tab]}
+              {tab === "sa" ? "ICAI suggested answers for past exam papers, attempt-wise" : PAPER_TYPE_DESCRIPTIONS[tab as PaperType]}
             </p>
 
             {/* Subject & Attempt filters */}
@@ -143,7 +146,7 @@ const Papers = () => {
 
             {/* Papers list */}
             <div className="mt-6 space-y-3">
-              {papers.length === 0 ? (
+              {papers.length === 0 && (tab === "mtp1" || tab === "mtp2") ? (
                 <div className="rounded-xl border border-dashed p-10 text-center">
                   <FileText className="mx-auto h-10 w-10 text-muted-foreground" />
                   <h3 className="mt-3 font-semibold">No papers yet</h3>
@@ -161,7 +164,7 @@ const Papers = () => {
                     </a>
                   </Button>
                 </div>
-              ) : (
+              ) : papers.length === 0 ? null : (
                 papers.map((paper) => (
                   <div
                     key={paper.id}
@@ -234,6 +237,8 @@ const Papers = () => {
                 ))
               )}
             </div>
+
+            <IcaiPapersLibrary course={course} type={tab} subject={subject} attempt={attempt} />
 
             {/* Info note */}
             <div className="mt-8 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm">
