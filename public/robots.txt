@@ -1,22 +1,25 @@
 User-agent: *
 Allow: /
 
-# Login-walled app pages — not for indexing
+# Login-walled app pages — not for indexing.
+# /papers, /teachers and /test-papers stay crawlable: they are in the
+# sitemap as landing routes (the app asks visitors to sign in).
 Disallow: /auth
 Disallow: /reset-password
 Disallow: /dashboard
 Disallow: /chat
 Disallow: /calendar
-Disallow: /notes
+Disallow: /notes$
+Disallow: /notes/
 Disallow: /syllabus
 Disallow: /inter-linkage
 Disallow: /survival-planner
 Disallow: /quiz
 Disallow: /ai-tools
 Disallow: /copy-checker
-Disallow: /papers
 Disallow: /lectures
 Disallow: /profile
 Disallow: /settings
+Disallow: /admin
 
-Sitemap: https://edueliteai.vercel.app/sitemap.xml
+Sitemap: https://edueliteai.site.je/sitemap.xml
