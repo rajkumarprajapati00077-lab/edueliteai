@@ -8,12 +8,37 @@
 // non-Gemini providers go first; Gemini is the safety net and becomes the
 // only/first provider automatically when no other key exists):
 //   legacy AI_* slot -> NVIDIA NIM -> Z.AI -> Groq -> Cloudflare ->
-//   OpenRouter :free -> legacy AI_FALLBACK_* slot -> Gemini Flash-Lite ->
+//   OpenRouter :free -> Vaaya -> CLōD -> Runcrate -> legacy AI_FALLBACK_*
+//   slot -> Gemini Flash-Lite -> Kilo free (opt-in, see below) ->
 //   Pollinations Classic (no key, LAST RESORT only, see below)
 // Vision chain (Copy Checker):
 //   Gemini dedicated copy-check key -> Gemini tutor keys (fallback) ->
 //   OpenRouter Nemotron VL :free -> NVIDIA NIM VL -> Z.AI GLM-4.6V-Flash ->
-//   Cloudflare vision
+//   Cloudflare vision -> Vaaya Gemma vision
+//
+// New slots from raj's awesome-free-llm-apis repo (verified 23 Dec 2026,
+// report FREE-API-HUB-23DEC.md). All dormant until raj adds the key:
+//   VAAYA_API_KEY    -> 200K tokens/day + 30 RPM free (reset midnight IST),
+//                       DeepSeek V4.1 Flash text / Gemma 4 26B vision.
+//                       Terms: 18+ account holder, "free while we can
+//                       afford it" — fallback, never sole provider.
+//   CLOD_API_KEY     -> 50 req + 200K tokens/day free, hard per-request
+//                       caps 8K input / 2K output tokens enforced below so
+//                       a free request can never bill. Use a $0 sandbox
+//                       key + enable zero-retention in CLōD project
+//                       settings. 16+ only with guardian consent.
+//   RUNCRATE_API_KEY -> weekly free allowance (size unpublished — check
+//                       dashboard), GLM-5.3-Flash. Keep "Extra usage" OFF
+//                       and no credit loaded so exhaustion stops, never
+//                       bills. 13-17 allowed with guardian permission.
+//   Kilo free models -> anonymous (no key) OR KILO_API_KEY for per-account
+//                       limit. DEFAULT OFF: set KILO_ENABLED=1 (or add
+//                       KILO_API_KEY) to switch on. Why opt-in: Kilo terms
+//                       require 18+, and its current free models are
+//                       NVIDIA "trial use only" endpoints that log prompts
+//                       — tutor chat only, NEVER student copies/personal
+//                       data, so it is deliberately absent from the vision
+//                       chain. KILO_DISABLED=1 kills it again.
 //
 // Gemini key slots (raj added 3 keys, 23 Dec 2026; rotation on 429/quota):
 //   GEMINI_API_KEY + GEMINI_API_KEY_2  -> tutor/all other features (rotated)
@@ -39,6 +64,7 @@
 //   GEMINI_MODEL, GEMINI_VISION_MODEL, NVIDIA_MODEL, NVIDIA_VISION_MODEL,
 //   ZAI_MODEL, ZAI_VISION_MODEL, GROQ_MODEL, CLOUDFLARE_MODEL,
 //   CLOUDFLARE_VISION_MODEL, OPENROUTER_MODEL, OPENROUTER_VISION_MODEL,
+//   VAAYA_MODEL, VAAYA_VISION_MODEL, CLOD_MODEL, RUNCRATE_MODEL, KILO_MODEL,
 //   AI_MODEL (legacy slot), AI_FALLBACK_MODEL (legacy fallback slot),
 //   POLLINATIONS_MODEL (no-key slot). Set POLLINATIONS_DISABLED=1 to switch
 //   the no-key slot off without a redeploy.
@@ -233,6 +259,44 @@ function pollinationsProvider(): Provider | null {
   };
 }
 
+// CLōD free tier: 50 req + 200K tokens/day, but a request over the
+// 8K-input / 2K-output caps can bill if credit exists — enforce both caps
+// here (prompt trim ~24K chars ≈ 8K tokens with headroom) so free stays free.
+function clodProvider(): Provider | null {
+  const apiKey = env("CLOD_API_KEY");
+  if (!apiKey) return null;
+  return {
+    id: "clod",
+    label: "clod",
+    kind: "openai",
+    baseUrl: "https://api.clod.io/v1/chat/completions",
+    apiKey,
+    model: env("CLOD_MODEL") ?? "clod/gemma-4-31b-it",
+    supportsPdf: false,
+    promptCharLimit: 24000,
+    replyTokenCap: 2000,
+  };
+}
+
+// Kilo free models (opt-in only, see header): anonymous when no key, or
+// per-account limit when KILO_API_KEY is set. Tutor text only — never in
+// the vision chain (NVIDIA trial terms + prompt logging).
+function kiloProvider(): Provider | null {
+  if (env("KILO_DISABLED")) return null;
+  const apiKey = env("KILO_API_KEY");
+  if (!apiKey && !env("KILO_ENABLED")) return null;
+  return {
+    id: "kilo",
+    label: "kilo",
+    kind: "openai",
+    baseUrl: "https://ai-gateway.kilo.ai/api/v1/chat/completions",
+    apiKey: apiKey ?? "",
+    model: env("KILO_MODEL") ?? "nvidia/nemotron-3-ultra-550b-a55b:free",
+    supportsPdf: false,
+    noAuth: !apiKey,
+  };
+}
+
 const present = (list: (Provider | null)[]): Provider[] =>
   list.filter((p): p is Provider => p !== null);
 
@@ -266,11 +330,27 @@ export function buildTutorChain(): Provider[] {
       "https://openrouter.ai/api/v1/chat/completions",
       env("OPENROUTER_MODEL") ?? "google/gemma-4-31b-it:free",
     ),
+    // New free slots (23 Dec 2026, dormant until raj adds keys; see header).
+    openaiProvider(
+      "vaaya",
+      "VAAYA_API_KEY",
+      "https://vaaya.ai/api/llm/v1/chat/completions",
+      env("VAAYA_MODEL") ?? "deepseek/deepseek-v4.1-flash:free",
+    ),
+    clodProvider(),
+    openaiProvider(
+      "runcrate",
+      "RUNCRATE_API_KEY",
+      "https://api.runcrate.ai/v1/chat/completions",
+      env("RUNCRATE_MODEL") ?? "zai-org/GLM-5.3-Flash",
+    ),
     legacyProvider("legacy-fallback", "AI_FALLBACK_API_KEY", "AI_FALLBACK_BASE_URL", "AI_FALLBACK_MODEL"),
     // Gemini near-last for chat (non-Gemini volume first), rotating over
     // GEMINI_API_KEY + GEMINI_API_KEY_2; GEMINI_API_KEY_3 is reserved for
     // Copy Checking and never used here.
     ...tutorGeminiProviders(env("GEMINI_MODEL") ?? "gemini-3.5-flash-lite"),
+    // Opt-in no-key slot (KILO_ENABLED=1 or KILO_API_KEY; see header).
+    kiloProvider(),
     // LAST RESORT, no key: shared per-IP bucket (see header). Only reached
     // when every keyed provider is missing or has failed.
     pollinationsProvider(),
@@ -302,6 +382,15 @@ export function buildVisionChain(): Provider[] {
       env("ZAI_VISION_MODEL") ?? "glm-4.6v-flash",
     ),
     cloudflareProvider(env("CLOUDFLARE_VISION_MODEL") ?? "@cf/meta/llama-4-scout-17b-16e-instruct"),
+    // Last vision fallback: Vaaya free Gemma vision (dormant until key).
+    // Kilo is deliberately NOT here — its free endpoints log prompts
+    // (NVIDIA trial terms); student copies never go there.
+    openaiProvider(
+      "vaaya",
+      "VAAYA_API_KEY",
+      "https://vaaya.ai/api/llm/v1/chat/completions",
+      env("VAAYA_VISION_MODEL") ?? "google/gemma-4-26b-a4b-it:free",
+    ),
   ]);
 }
 
@@ -595,9 +684,11 @@ export async function callAIStream(
               body: JSON.stringify({
                 model: p.model,
                 stream: true,
-                messages: toOpenAIMessages(messages),
+                messages: toOpenAIMessages(
+                  p.promptCharLimit ? fitMessages(messages, p.promptCharLimit) : messages,
+                ),
                 temperature: opts.temperature ?? 0.4,
-                max_tokens: opts.maxTokens ?? 4096,
+                max_tokens: Math.min(opts.maxTokens ?? 4096, p.replyTokenCap ?? Infinity),
               }),
             },
             opts.timeoutMs ?? 30000,
