@@ -128,7 +128,7 @@ const NotesHub = () => {
                   <h1 className="mt-4 font-display text-4xl sm:text-5xl">Every study resource, in one place.</h1>
                   <p className="mt-3 max-w-2xl text-sm text-muted-foreground sm:text-base">
                     Search foundation and intermediate PDFs, ebooks, short notes and exam resources.
-                    Free resources stay open; Full Platform Access unlocks the Pro library.
+                    The listing is free to browse; Pro resource downloads unlock with Full Platform Access.
                   </p>
                 </div>
                 <div className="rounded-2xl border border-border bg-background/75 p-4 backdrop-blur">
@@ -229,9 +229,9 @@ const NotesHub = () => {
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="flex items-center gap-2 font-semibold"><Sparkles className="h-4 w-4 text-primary" /> ₹99 Full Platform Access</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">Unlock the complete Notes Hub and Pro study tools. Checkout is not enabled in the app yet.</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Unlock the complete Notes Hub downloads and Pro study tools. Pay by UPI on the Pro page; access activates after payment verification.</p>
                 </div>
-                <Button asChild variant="outline" className="rounded-xl"><Link to="/pro">View activation details</Link></Button>
+                <Button asChild variant="outline" className="rounded-xl"><Link to="/pro">View Pro plan</Link></Button>
               </div>
             </section>
           </div>
