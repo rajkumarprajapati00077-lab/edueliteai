@@ -1,7 +1,7 @@
 EduEliteAI
 The AI Study Workspace for CA, CS & CMA Students
 🌐 Live app: https://edueliteai.site.je
-EduEliteAI is a free AI-powered study workspace built for Indian CA, CS and CMA aspirants. One place to learn, practise and prepare — with an AI tutor, ICAI-style copy checker, paper predictor, planners, quizzes, notes, and a full RTP / MTP / PYQ papers library.
+EduEliteAI is an AI-powered study workspace built for Indian CA, CS and CMA aspirants. One place to learn, practise and prepare — with an AI tutor, ICAI-style copy checker, paper predictor, planners, quizzes, notes, and a full RTP / MTP / PYQ papers library.
 ✨ Features
 #
 Feature
@@ -51,7 +51,7 @@ Gmail-gated users, subscriptions and resource management
 16
 Profile & Settings
 Personalise your workspace
-Core study tools are free with an account. Pro features are separate.
+Core study tools are free with an account, and the papers library listing is free to browse — downloads through the platform are part of Pro. Study material belongs to its owners; official institute material is available from the institute free of charge.
 🚀 Tech Stack
 Frontend: React + Vite + Tailwind CSS
 Backend: Supabase (Postgres, Auth with Google OAuth, Edge Functions)
@@ -82,7 +82,7 @@ Environment variables: copy .env.example to .env and fill in your Supabase keys.
 5. In Supabase, apply the SQL migrations in `supabase/migrations` before using Notes Hub or Admin.
 6. Add the InfinityFree domain to Supabase Auth redirect URLs and Google OAuth authorized redirect URLs.
 
-The app does not collect payments. The ₹99 Full Platform plan is shown as an activation plan, and the admin can manually record an active subscription. InfinityFree's free subdomain is the free-domain option; a custom domain requires DNS configuration.
+Subscriptions are paid by UPI on the Pro page; the student submits the UTR and the admin verifies it manually before activating Pro. The charge is for EduEliteAI's services, AI tools and organised access (including downloads through the platform), not for study material itself. InfinityFree's free subdomain is the free-domain option; a custom domain requires DNS configuration.
 📬 Contact
 axoflyr@proton.me
 
