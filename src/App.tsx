@@ -10,6 +10,7 @@ import { RequireAuth } from "./components/RequireAuth";
 import { RequireAdmin } from "./components/RequireAdmin";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { WinterSnow } from "./components/WinterSnow";
+import { Seo } from "./components/Seo";
 
 // Eagerly load the landing page (above-the-fold) to keep first paint fast,
 // lazy-load every other route to slash the initial JS bundle.
@@ -100,6 +101,7 @@ const App = () => (
         <Toaster />
         <Sonner />
         <BrowserRouter>
+          <Seo />
           <AuthProvider>
             <AnimatedRoutes />
           </AuthProvider>
