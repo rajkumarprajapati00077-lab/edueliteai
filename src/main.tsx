@@ -13,7 +13,16 @@ const isPreview =
 if (isPreview || isInIframe) {
   navigator.serviceWorker?.getRegistrations().then((rs) => rs.forEach((r) => r.unregister()));
 } else {
-  registerSW({ immediate: true });
+  registerSW({
+    immediate: true,
+    onRegisteredSW(_swUrl, registration) {
+      // Check for a new deploy hourly so long-lived tabs pick up updates
+      // (autoUpdate + skipWaiting then reloads onto the fresh build).
+      if (registration) {
+        setInterval(() => registration.update(), 60 * 60 * 1000);
+      }
+    },
+  });
 }
 
 const root = document.getElementById("root");
