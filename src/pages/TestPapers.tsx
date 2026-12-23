@@ -342,8 +342,8 @@ const TestPapers = () => {
             {/* Uploaded test papers (resource_catalog, signed-URL download) */}
             <h2 className="mt-10 font-semibold text-lg">Uploaded test papers</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              MTP / RTP / PYQ PDFs uploaded to EduEliteAI — open with the same secure
-              download as Notes Hub.
+              MTP / RTP / PYQ PDFs uploaded to EduEliteAI — the listing is free to browse,
+              and downloads through the platform are part of Pro.
             </p>
             {catalogLoading ? (
               <div className="mt-4 h-32 animate-pulse rounded-xl bg-muted" />
@@ -424,7 +424,9 @@ const TestPapers = () => {
                   BOS Knowledge Portal
                 </a>
                 . Attempt each paper under timed conditions, then check against the official
-                answer keys.
+                answer keys. The library listing is free to browse; downloads through EduEliteAI
+                are part of Pro, and the same official papers are available free of charge from
+                ICAI's BOS Knowledge Portal.
               </p>
             </div>
           </div>
