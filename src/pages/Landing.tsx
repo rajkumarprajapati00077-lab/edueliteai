@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, BookOpen, Brain, CalendarDays, FileCheck2, FileText, LockKeyhole, MessageCircle, Music2, Network, Sparkles, Timer, Users } from "lucide-react";
+import { ArrowRight, BookOpen, Brain, CalendarDays, FileCheck2, FileText, LockKeyhole, MessageCircle, Music2, Network, Snowflake, Sparkles, Timer, Users } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Navbar } from "@/components/Navbar";
 import { PageTransition } from "@/components/PageTransition";
@@ -13,6 +13,7 @@ import icsiLogo from "@/assets/authorities/icsi.webp";
 import icmaiLogo from "@/assets/authorities/icmai.webp";
 import corporateSketch from "@/assets/corporate-world-sketch.webp";
 import { SketchMotion } from "@/components/SketchMotion";
+import { WINTER_THEME } from "@/lib/winterTheme";
 
 const institutes = [
   { name: "ICAI", course: "CA", logo: icaiLogo, href: "https://www.icai.org/" },
@@ -46,11 +47,22 @@ const Landing = () => {
         <FloatingProfileButton />
         <main>
           <section className="relative border-b border-border/70 px-4 pb-14 pt-28 sm:px-7 sm:pt-32 lg:pb-20" aria-labelledby="home-title">
-            <div className="mx-auto max-w-6xl">
+            {WINTER_THEME && (
+              <div aria-hidden="true" className="winter-hero-glow pointer-events-none absolute inset-0" />
+            )}
+            <div className="relative mx-auto max-w-6xl">
               <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55 }} className="mb-8 flex flex-col gap-6 lg:mb-10 lg:flex-row lg:items-end lg:justify-between">
                 <div>
-                  <div className="mb-4 inline-flex items-center gap-2 border-b border-primary/50 pb-2 text-xs font-semibold uppercase text-primary">
-                    <span className="h-2 w-2 rounded-full bg-primary animate-pulse" /> CA · CS · CMA workspace
+                  <div className="mb-4 flex flex-wrap items-center gap-2.5">
+                    <div className="inline-flex items-center gap-2 border-b border-primary/50 pb-2 text-xs font-semibold uppercase text-primary">
+                      <span className="h-2 w-2 rounded-full bg-primary animate-pulse" /> CA · CS · CMA workspace
+                    </div>
+                    {WINTER_THEME && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-300/70 bg-sky-100/80 px-2.5 py-1 text-[11px] font-semibold text-sky-800 shadow-3d">
+                        <Snowflake className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />
+                        Winter Study Season
+                      </span>
+                    )}
                   </div>
                   <h1 id="home-title" className="font-display text-5xl leading-[0.98] sm:text-6xl lg:text-7xl">EduElite<span className="text-primary">.</span></h1>
                   <p className="mt-3 max-w-md text-sm text-muted-foreground sm:text-base">One place to learn, practise and prepare.</p>
