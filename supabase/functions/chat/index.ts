@@ -8,7 +8,7 @@
 // The `model` field from the frontend is accepted and ignored: the provider
 // chain (see _shared/ai.ts) picks the model. Keys live only in Supabase
 // Edge Function secrets.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 // ---- INLINED from supabase/functions/_shared/ai.ts (single-file Management API deploy; keep in sync) ----
 // EduEliteAI shared AI provider chain (Fix 3, 23 Dec 2026).
