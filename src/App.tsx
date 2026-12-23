@@ -31,6 +31,8 @@ const InfoPage = lazy(() => import("./pages/InfoPage.tsx"));
 const CopyChecker = lazy(() => import("./pages/CopyChecker.tsx"));
 const Papers = lazy(() => import("./pages/Papers.tsx"));
 const Lectures = lazy(() => import("./pages/Lectures.tsx"));
+const Teachers = lazy(() => import("./pages/Teachers.tsx"));
+const TestPapers = lazy(() => import("./pages/TestPapers.tsx"));
 const Pro = lazy(() => import("./pages/Pro.tsx"));
 const Community = lazy(() => import("./pages/Community.tsx"));
 const NotesHub = lazy(() => import("./pages/NotesHub.tsx"));
@@ -68,6 +70,8 @@ const AnimatedRoutes = () => {
         <Route path="/copy-checker" element={<RequireAuth><CopyChecker /></RequireAuth>} />
         <Route path="/papers" element={<RequireAuth><Papers /></RequireAuth>} />
 <Route path="/lectures" element={<RequireAuth><Lectures /></RequireAuth>} />
+        <Route path="/teachers" element={<RequireAuth><Teachers /></RequireAuth>} />
+        <Route path="/test-papers" element={<RequireAuth><TestPapers /></RequireAuth>} />
 
         <Route path="/pro" element={<Pro />} />
         <Route path="/reset-password" element={<ResetPassword />} />
