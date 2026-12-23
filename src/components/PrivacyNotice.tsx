@@ -15,14 +15,15 @@ export const PrivacyNotice = forwardRef<HTMLDivElement, { className?: string }>(
       </div>
       <div>
         <p className="font-display text-lg font-semibold">Your privacy is part of the pedagogy.</p>
-        <p className="text-xs text-muted-foreground mt-0.5">A clear, one-line promise from the EduElite team.</p>
+        <p className="text-xs text-muted-foreground mt-0.5">A clear, one-line promise from the EduEliteAI team.</p>
       </div>
     </div>
     <p className="mt-4 text-sm text-muted-foreground leading-relaxed">
       We use AI for one purpose only — to help CA, CS and CMA students prepare better for their exams.
-      Your notes, chats, study targets and personal data stay strictly inside your account. We never sell
-      your information, never share it with third parties for advertising, and never feed your private
-      content into any public model's training set.
+      Your notes, chats and study targets stay inside your account. We never sell your information and
+      never share it for advertising. When you use an AI feature, the content you submit is processed by
+      third-party AI providers to generate the response, so please do not enter sensitive personal
+      information. Read the full policy for details.
     </p>
     <div className="mt-5 grid sm:grid-cols-3 gap-3">
       <div className="rounded-xl glass p-3 flex items-start gap-2">
@@ -42,8 +43,8 @@ export const PrivacyNotice = forwardRef<HTMLDivElement, { className?: string }>(
       <div className="rounded-xl glass p-3 flex items-start gap-2">
         <ShieldCheck className="h-4 w-4 text-primary mt-0.5" />
         <div>
-          <p className="text-xs font-semibold">No model training</p>
-          <p className="text-[11px] text-muted-foreground">Your content is never used to train public models.</p>
+          <p className="text-xs font-semibold">Honest AI disclosure</p>
+          <p className="text-[11px] text-muted-foreground">AI providers process what you submit — details in our policy.</p>
         </div>
       </div>
     </div>
