@@ -120,17 +120,17 @@ export type Provider = {
 };
 
 export const ERR_LIMIT =
-  "Aaj ki free AI limit khatm ho gayi hai. Kal phir try karo. " +
+  "Today's free AI limit has been reached. Please try again tomorrow. " +
   "(Today's free AI limit is over — please try again tomorrow.)";
 export const ERR_USER_LIMIT =
-  "Aaj ke liye aapki free limit khatm ho gayi hai. Kal phir try karo. " +
+  "You have reached your free limit for today. Please try again tomorrow. " +
   "(Your free limit for today is over — please try again tomorrow.)";
 export const ERR_PDF =
-  "PDF check abhi available nahi hai. Answer copy ki photo (JPG/PNG) upload " +
-  "karke try karo, ya thodi der baad phir try karo. " +
+  "PDF checking is not available right now. Please upload a photo (JPG/PNG) of your answer copy, " +
+  "or try again after some time. " +
   "(PDF checking is temporarily unavailable — please upload photos instead.)";
 export const ERR_NO_KEYS =
-  "AI abhi setup ho raha hai. Thodi der baad phir try karo. " +
+  "AI is being set up right now. Please try again after some time. " +
   "(AI is being set up — please try again shortly.)";
 
 const env = (k: string): string | undefined => {
