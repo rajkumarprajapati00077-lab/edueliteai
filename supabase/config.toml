@@ -27,3 +27,6 @@ verify_jwt = false
 
 [functions.admin-verify-payment]
 verify_jwt = false
+
+[functions.resource-download]
+verify_jwt = false
