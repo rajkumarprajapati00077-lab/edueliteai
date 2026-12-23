@@ -43,6 +43,7 @@ const CopyChecker = () => {
   const [ans, setAns] = useState<File | null>(null);
   const [paper, setPaper] = useState("");
   const [busy, setBusy] = useState(false);
+  const [queueMsg, setQueueMsg] = useState("");
   const [result, setResult] = useState("");
   const [locked, setLocked] = useState(false);
 
@@ -83,6 +84,30 @@ const CopyChecker = () => {
         try { body = await (error as { context?: Response }).context!.json(); } catch { /* ignore */ }
         if (body.pro) setLocked(true);
         throw new Error(body.error || "Evaluation failed.");
+      }
+      if (data?.queued && data?.job_id) {
+        // Queue busy: poll position until the examiner finishes this copy.
+        setQueueMsg(data.position > 1
+          ? `Line me hai — aapka number ${data.position} hai. Examiner ek-ek copy dhyaan se check karta hai.`
+          : "Examiner aapki copy check kar raha hai…");
+        const started = Date.now();
+        for (;;) {
+          await new Promise((r) => setTimeout(r, 10000));
+          if (Date.now() - started > 30 * 60 * 1000) throw new Error("Checking me bahut time lag raha hai. Page refresh karke phir dekho — result save ho jayega.");
+          const { data: st, error: stErr } = await supabase.functions.invoke("copy-checker", {
+            body: { action: "status", job_id: data.job_id },
+          });
+          if (stErr) continue;
+          if (st?.status === "done" && st?.result) {
+            setResult(st.result); setLocked(true); setQueueMsg("");
+            toast.success("Your copy has been checked.");
+            return;
+          }
+          if (st?.status === "failed") { setQueueMsg(""); throw new Error(st.error || "Evaluation failed."); }
+          setQueueMsg(st?.status === "processing" || st?.position <= 1
+            ? "Examiner aapki copy check kar raha hai…"
+            : `Line me hai — aapka number ${st?.position} hai. Examiner ek-ek copy dhyaan se check karta hai.`);
+        }
       }
       setResult(data.result); setLocked(true);
       toast.success("Your copy has been checked.");
@@ -127,6 +152,7 @@ const CopyChecker = () => {
                 <Button onClick={submit} disabled={busy || !qp || !ans || !paper} className="btn-3d mt-4 h-12 w-full rounded-xl">
                   {busy ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Examiner is checking your copy… (2–4 min)</> : "Check my copy free"}
                 </Button>
+                {queueMsg && <p className="mt-3 text-center text-sm font-medium text-primary">{queueMsg}</p>}
                 <p className="mt-3 text-center text-xs text-muted-foreground">Clear, well-lit scans give the most accurate marks.</p>
               </section>
             )}
