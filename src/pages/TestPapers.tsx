@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ClipboardList,
   Download,
@@ -8,7 +8,6 @@ import {
   Award,
   FileText,
 } from "lucide-react";
-import { toast } from "sonner";
 import { DashboardSidebar } from "@/components/DashboardSidebar";
 import { MobileNav } from "@/components/MobileNav";
 import { PageTransition } from "@/components/PageTransition";
@@ -23,10 +22,9 @@ import {
   type Course,
   type PaperType,
 } from "@/data/papers";
-import { useSubscription } from "@/hooks/useSubscription";
-import { supabase } from "@/integrations/supabase/client";
+import { IcaiPapersLibrary, type IcaiPaperType } from "@/components/IcaiPapersLibrary";
 
-type TypeFilter = PaperType | "all";
+type TypeFilter = IcaiPaperType;
 
 const TYPE_TABS: { id: TypeFilter; label: string; icon: string }[] = [
   { id: "all", label: "All", icon: "🗂️" },
@@ -34,6 +32,7 @@ const TYPE_TABS: { id: TypeFilter; label: string; icon: string }[] = [
   { id: "mtp2", label: "MTP II", icon: "⏱️" },
   { id: "rtp", label: "RTP", icon: "📝" },
   { id: "pyq", label: "PYQ", icon: "📜" },
+  { id: "sa", label: "Answers", icon: "✅" },
 ];
 
 const TYPE_ICONS: Record<PaperType, string> = {
@@ -43,68 +42,19 @@ const TYPE_ICONS: Record<PaperType, string> = {
   pyq: "📜",
 };
 
-/** A test paper uploaded to the resource catalog (Notes Hub shape). */
-type CatalogPaper = {
-  id: string;
-  title: string;
-  course: string;
-  level: string;
-  subject: string;
-  chapter: string;
-  resource_type: string;
-  access_tier: string;
-  external_url: string | null;
-  source: string;
-};
-
-const TEST_PAPER_PATTERN = /\b(mtp|rtp|pyq|mock|test\s*paper|previous\s*year)\b/i;
 
 const TestPapers = () => {
-  const { active, loading: subscriptionLoading } = useSubscription();
   const [course, setCourse] = useState<Course>("CA Inter");
   const [type, setType] = useState<TypeFilter>("all");
   const [subject, setSubject] = useState<string>("all");
   const [attempt, setAttempt] = useState<string>("all");
-  const [catalogPapers, setCatalogPapers] = useState<CatalogPaper[]>([]);
-  const [catalogLoading, setCatalogLoading] = useState(true);
 
-  // Uploaded test papers live in resource_catalog alongside Notes Hub
-  // resources; pick out the MTP/RTP/PYQ-shaped rows. Downloads go through
-  // the same resource-download signed-URL flow as NotesHub.
-  useEffect(() => {
-    let cancelled = false;
-    supabase
-      .from("resource_catalog")
-      .select(
-        "id, title, course, level, subject, chapter, resource_type, access_tier, external_url, source",
-      )
-      .eq("is_published", true)
-      .order("created_at", { ascending: false })
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        setCatalogLoading(false);
-        if (error) {
-          // Catalog is a bonus section here; the ICAI listing below still
-          // works, so don't block the page on a catalog read failure.
-          setCatalogPapers([]);
-          return;
-        }
-        setCatalogPapers(
-          (data ?? []).filter((row) =>
-            TEST_PAPER_PATTERN.test(
-              `${row.title} ${row.chapter ?? ""} ${row.resource_type ?? ""}`,
-            ),
-          ),
-        );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const papers = useMemo(() => {
+    // Static entries are MTP portal links only; RTP / PYQ / suggested
+    // answers are hosted in the catalog library below.
     const types: PaperType[] =
-      type === "all" ? ["mtp1", "mtp2", "rtp", "pyq"] : [type];
+      type === "all" ? ["mtp1", "mtp2"] : type === "mtp1" || type === "mtp2" ? [type] : [];
     const list = types.flatMap((t) =>
       getPapers(
         course,
@@ -121,37 +71,6 @@ const TestPapers = () => {
 
   const subjects = SUBJECTS[course];
 
-  const openCatalogPaper = async (resource: CatalogPaper) => {
-    if (resource.external_url && resource.access_tier !== "pro") {
-      window.open(resource.external_url, "_blank", "noopener,noreferrer");
-      return;
-    }
-    // Same flow as NotesHub: private bucket, edge function checks the
-    // access tier and returns a short-lived signed URL. Open the tab
-    // first so popup blockers allow it.
-    const tab = window.open("", "_blank");
-    const { data, error } = await supabase.functions.invoke("resource-download", {
-      body: { resource_id: resource.id },
-    });
-    if (error || !data?.url) {
-      tab?.close();
-      let message = "This test paper is not available yet.";
-      try {
-        const body = await (error as { context?: Response } | null)?.context?.json();
-        if (body?.error) message = body.error;
-      } catch {
-        // Keep the safe fallback message.
-      }
-      toast.error(message);
-      return;
-    }
-    if (tab) {
-      tab.opener = null;
-      tab.location.href = data.url;
-    } else {
-      window.open(data.url, "_blank", "noopener,noreferrer");
-    }
-  };
 
   return (
     <PageTransition>
@@ -168,7 +87,7 @@ const TestPapers = () => {
               <div>
                 <h1 className="font-display text-3xl">Test Papers</h1>
                 <p className="text-sm text-muted-foreground">
-                  MTP, RTP & PYQ — official ICAI test papers, attempt-wise with answer keys.
+                  RTP, PYQ & suggested answers hosted attempt-wise; MTP via the ICAI portal. Downloads are Pro.
                 </p>
               </div>
             </div>
@@ -191,7 +110,7 @@ const TestPapers = () => {
             </div>
 
             {/* Type tabs */}
-            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
               {TYPE_TABS.map((t) => (
                 <button
                   key={t.id}
@@ -205,7 +124,7 @@ const TestPapers = () => {
                   <div className="text-2xl">{t.icon}</div>
                   <div className="mt-1 font-semibold">{t.label}</div>
                   <div className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
-                    {t.id === "all" ? "All test papers" : PAPER_TYPE_LABELS[t.id]}
+                    {t.id === "all" ? "All test papers" : t.id === "sa" ? "Suggested Answers" : PAPER_TYPE_LABELS[t.id]}
                   </div>
                 </button>
               ))}
@@ -252,7 +171,7 @@ const TestPapers = () => {
 
             {/* Papers list (official ICAI listing from src/data/papers.ts) */}
             <div className="mt-6 space-y-3">
-              {papers.length === 0 ? (
+              {papers.length === 0 && (type === "mtp1" || type === "mtp2") ? (
                 <div className="rounded-xl border border-dashed p-10 text-center">
                   <FileText className="mx-auto h-10 w-10 text-muted-foreground" />
                   <h3 className="mt-3 font-semibold">No test papers yet</h3>
@@ -270,7 +189,7 @@ const TestPapers = () => {
                     </a>
                   </Button>
                 </div>
-              ) : (
+              ) : papers.length === 0 ? null : (
                 papers.map((paper) => (
                   <div
                     key={paper.id}
@@ -339,82 +258,16 @@ const TestPapers = () => {
               )}
             </div>
 
-            {/* Uploaded test papers (resource_catalog, signed-URL download) */}
-            <h2 className="mt-10 font-semibold text-lg">Uploaded test papers</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              MTP / RTP / PYQ PDFs uploaded to EduEliteAI — the listing is free to browse,
-              and downloads through the platform are part of Pro.
-            </p>
-            {catalogLoading ? (
-              <div className="mt-4 h-32 animate-pulse rounded-xl bg-muted" />
-            ) : catalogPapers.length === 0 ? (
-              <div className="mt-4 rounded-xl border border-dashed p-8 text-center">
-                <ClipboardList className="mx-auto h-8 w-8 text-muted-foreground" />
-                <h3 className="mt-3 font-semibold">No uploaded test papers yet</h3>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  When MTP, RTP or PYQ PDFs are uploaded, they will appear here automatically.
-                </p>
-              </div>
-            ) : (
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                {catalogPapers.map((resource) => (
-                  <article
-                    key={resource.id}
-                    className="rounded-xl border bg-card p-4 shadow-sm"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
-                        <FileText className="h-5 w-5" />
-                      </span>
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase ${
-                          resource.access_tier === "free"
-                            ? "bg-success/10 text-success"
-                            : "bg-primary/10 text-primary"
-                        }`}
-                      >
-                        {resource.access_tier === "free" ? "Free" : "Pro"}
-                      </span>
-                    </div>
-                    <h3 className="mt-3 font-semibold">{resource.title}</h3>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {resource.course} · {resource.level} · {resource.subject}
-                    </p>
-                    {resource.chapter && (
-                      <p className="mt-1 text-xs text-muted-foreground">{resource.chapter}</p>
-                    )}
-                    <div className="mt-4 flex items-center justify-between gap-3">
-                      <span className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                        {resource.resource_type} · {resource.source}
-                      </span>
-                      <Button
-                        size="sm"
-                        variant={
-                          resource.access_tier === "pro" && !active ? "outline" : "default"
-                        }
-                        disabled={subscriptionLoading}
-                        onClick={() => openCatalogPaper(resource)}
-                        className="rounded-lg"
-                      >
-                        {resource.external_url ? (
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        ) : (
-                          <Download className="h-3.5 w-3.5" />
-                        )}
-                        Open
-                      </Button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
+            <IcaiPapersLibrary course={course} type={type} subject={subject} attempt={attempt} />
 
             {/* Info note */}
             <div className="mt-8 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm">
               <p className="font-medium">📚 About these test papers</p>
               <p className="mt-1 text-muted-foreground">
-                RTP, MTP & PYQ are published by ICAI's Board of Studies for student practice.
-                Source:{" "}
+                RTP, PYQ & suggested answers above are official ICAI papers hosted on
+                EduEliteAI; browsing is free and downloads are part of Pro. MTP question
+                and answer papers are served by ICAI only behind student login on the
+                BoS MTP portal, so those cards open the official portal. Source:{" "}
                 <a
                   href="https://boslive.icai.org"
                   target="_blank"
@@ -424,9 +277,7 @@ const TestPapers = () => {
                   BOS Knowledge Portal
                 </a>
                 . Attempt each paper under timed conditions, then check against the official
-                answer keys. The library listing is free to browse; downloads through EduEliteAI
-                are part of Pro, and the same official papers are available free of charge from
-                ICAI's BOS Knowledge Portal.
+                answer keys.
               </p>
             </div>
           </div>
