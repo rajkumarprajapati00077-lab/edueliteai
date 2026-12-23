@@ -243,6 +243,8 @@ const Papers = () => {
                 Source: <a href="https://boslive.icai.org" target="_blank" rel="noopener noreferrer" className="underline">BOS Knowledge Portal</a>.
                 Attempt each paper under timed conditions, then check against the official answer keys.
                 MTP answer keys are uploaded within 48 hours of the paper. RTP answers are included in the RTP document itself.
+                The library listing is free to browse; downloads through EduEliteAI are part of Pro.
+                The same official papers are available free of charge from ICAI's BOS Knowledge Portal.
               </p>
             </div>
 
