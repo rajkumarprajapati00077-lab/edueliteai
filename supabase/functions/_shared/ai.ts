@@ -18,11 +18,11 @@
 // copy-checker, so fallbacks still work for PDF uploads from the site.
 //
 // NOTE on deployment: the Supabase Management API deploys one file body per
-// function, so chat/index.ts and copy-checker/index.ts each contain an
-// inlined copy of this module (generated, marked INLINED). This file is the
-// canonical source; keep the inlined copies in sync when editing. The other
-// AI functions (quiz-generator, planner, chapter-summary, linkage, exam-info)
-// still call the Lovable gateway and should migrate onto this module next.
+// function, so every AI function (chat, copy-checker, quiz-generator,
+// planner, chapter-summary, linkage, exam-info) contains an inlined copy
+// of this module (generated, marked INLINED). This file is the canonical
+// source; when editing it, regenerate every inlined copy and redeploy all
+// seven functions so they never drift apart.
 //
 // Model IDs can be overridden per provider via secrets (no code change):
 //   GEMINI_MODEL, GEMINI_VISION_MODEL, NVIDIA_MODEL, NVIDIA_VISION_MODEL,
