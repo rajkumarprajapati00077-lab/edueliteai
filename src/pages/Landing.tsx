@@ -11,8 +11,6 @@ import studentImage from "@/assets/home-study.webp";
 import icaiLogo from "@/assets/authorities/icai.webp";
 import icsiLogo from "@/assets/authorities/icsi.webp";
 import icmaiLogo from "@/assets/authorities/icmai.webp";
-import corporateSketch from "@/assets/corporate-world-sketch.webp";
-import { SketchMotion } from "@/components/SketchMotion";
 import { WINTER_THEME } from "@/lib/winterTheme";
 
 const institutes = [
@@ -111,7 +109,7 @@ const Landing = () => {
               </div>
             </div>
           </section>
-          <section className="px-4 py-14 sm:px-7" aria-labelledby="how-title">
+          <section id="features" className="scroll-mt-24 px-4 py-14 sm:px-7" aria-labelledby="how-title">
             <div className="mx-auto max-w-6xl">
               <h2 id="how-title" className="font-display text-3xl sm:text-4xl">How it works</h2>
               <ol className="mt-6 grid gap-3 sm:grid-cols-3">
@@ -132,40 +130,60 @@ const Landing = () => {
             </div>
           </section>
           <section className="px-4 pb-12 sm:px-7" aria-label="Privacy"><div className="mx-auto max-w-5xl"><PrivacyNotice /></div></section>
-          <section className="border-t border-border/50 px-4 pb-10 pt-8 sm:px-7 sm:pt-12" aria-labelledby="corporate-world-title">
+          <section className="border-t border-border/50 px-4 pb-12 pt-10 sm:px-7 sm:pt-14" aria-labelledby="corporate-world-title">
             <div className="mx-auto max-w-6xl">
               <div className="flex flex-col items-center gap-3 text-center">
                 <p className="text-xs font-semibold uppercase text-muted-foreground">CA · CS · CMA</p>
                 <h2 id="corporate-world-title" className="font-display text-3xl sm:text-4xl">Tomorrow’s corporate leaders.</h2>
                 <span className="h-px w-12 bg-accent" aria-hidden="true" />
               </div>
-              <div className="relative mt-6 overflow-hidden py-3 sm:mt-8">
-                <motion.img
-                  src={corporateSketch}
-                  alt="Pencil sketch connecting global stock markets, accounting, corporate leadership and governance around a globe."
-                  width={1536}
-                  height={768}
-                  loading="lazy"
-                  decoding="async"
-                  initial={{ y: 0 }}
-                  whileInView={reduceMotion ? { y: 0 } : { y: [0, -6, 0] }}
-                  viewport={{ amount: 0.2 }}
-                  transition={reduceMotion ? { duration: 0 } : { duration: 9, repeat: Infinity, ease: "easeInOut" }}
-                  className="corporate-sketch block h-auto w-full mix-blend-multiply"
-                />
-                {!reduceMotion && <SketchMotion />}
-              </div>
             </div>
           </section>
-          <footer className="mx-auto flex max-w-6xl flex-col gap-3 border-t border-border/70 px-4 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-7">
-            <span>© 2026 EduEliteAI · Team Apex AI Academy · Not sponsored or endorsed by ICAI, ICSI or ICMAI</span>
-            <nav aria-label="Footer" className="flex flex-wrap gap-4">
-              <Link to="/info/about" className="hover:text-foreground">About</Link>
-              <Link to="/privacy" className="hover:text-foreground">Privacy</Link>
-              <Link to="/privacy#disclaimer" className="hover:text-foreground">Disclaimer</Link>
-              <Link to="/info/terms" className="hover:text-foreground">Terms</Link>
-              <Link to="/info/contact" className="hover:text-foreground">Contact</Link>
-            </nav>
+          <footer className="relative overflow-hidden bg-gradient-to-b from-emerald-950 via-[#06351f] to-emerald-950 text-emerald-50">
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/70 to-transparent" />
+            <div aria-hidden="true" className="pointer-events-none absolute -top-32 left-1/2 h-64 w-[42rem] -translate-x-1/2 rounded-full bg-emerald-400/20 blur-3xl" />
+            <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 right-0 h-72 w-72 rounded-full bg-teal-300/10 blur-3xl" />
+            <div className="relative mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-7 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+              <div>
+                <p className="font-display text-2xl font-bold text-white">Edu<span className="text-amber-300">Elite</span>AI</p>
+                <p className="mt-3 max-w-xs text-sm leading-relaxed text-emerald-100/75">One workspace for your entire CA, CS and CMA preparation — AI tools, papers, notes and planners, built for students.</p>
+                <p className="mt-4 text-xs font-semibold uppercase tracking-widest text-emerald-200/80">CA · CS · CMA</p>
+              </div>
+              <nav aria-label="Explore">
+                <h3 className="text-xs font-semibold uppercase tracking-widest text-emerald-200/90">Explore</h3>
+                <ul className="mt-4 space-y-2.5 text-sm">
+                  <li><Link to="/" className="text-emerald-100/75 transition hover:text-white">Home</Link></li>
+                  <li><Link to="/pro" className="text-emerald-100/75 transition hover:text-white">Pricing</Link></li>
+                  <li><Link to="/#features" className="text-emerald-100/75 transition hover:text-white">Features</Link></li>
+                  <li><Link to="/papers" className="text-emerald-100/75 transition hover:text-white">Papers</Link></li>
+                </ul>
+              </nav>
+              <nav aria-label="Study">
+                <h3 className="text-xs font-semibold uppercase tracking-widest text-emerald-200/90">Study</h3>
+                <ul className="mt-4 space-y-2.5 text-sm">
+                  <li><Link to="/notes-hub" className="text-emerald-100/75 transition hover:text-white">Notes Hub</Link></li>
+                  <li><Link to="/teachers" className="text-emerald-100/75 transition hover:text-white">Teachers</Link></li>
+                  <li><Link to="/test-papers" className="text-emerald-100/75 transition hover:text-white">Test Papers</Link></li>
+                  <li><Link to="/lectures" className="text-emerald-100/75 transition hover:text-white">Lectures</Link></li>
+                </ul>
+              </nav>
+              <nav aria-label="Company">
+                <h3 className="text-xs font-semibold uppercase tracking-widest text-emerald-200/90">Company</h3>
+                <ul className="mt-4 space-y-2.5 text-sm">
+                  <li><Link to="/info/about" className="text-emerald-100/75 transition hover:text-white">About</Link></li>
+                  <li><Link to="/info/contact" className="text-emerald-100/75 transition hover:text-white">Contact</Link></li>
+                  <li><Link to="/privacy" className="text-emerald-100/75 transition hover:text-white">Privacy</Link></li>
+                  <li><Link to="/privacy#disclaimer" className="text-emerald-100/75 transition hover:text-white">Disclaimer</Link></li>
+                  <li><Link to="/info/terms" className="text-emerald-100/75 transition hover:text-white">Terms</Link></li>
+                </ul>
+              </nav>
+            </div>
+            <div className="relative border-t border-white/10">
+              <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-emerald-100/65 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+                <span>© 2026 EduEliteAI · Team Apex AI Academy · Not sponsored or endorsed by ICAI, ICSI or ICMAI</span>
+                <a href="mailto:axoflyr@proton.me" className="transition hover:text-white">axoflyr@proton.me</a>
+              </div>
+            </div>
           </footer>
         </main>
       </div>
