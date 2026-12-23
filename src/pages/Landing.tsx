@@ -125,7 +125,7 @@ const Landing = () => {
                   </motion.li>
                 ))}
               </ol>
-              <p className="mt-6 text-sm text-muted-foreground">Core study tools are free with an account. Pro features are separate.</p>
+              <p className="mt-6 text-sm text-muted-foreground">Core study tools are free with an account, and the papers library is free to browse — downloads are part of Pro.</p>
               <Button asChild variant="outline" className="mt-4 rounded-full"><Link to="/pro">Explore Pro <ArrowRight className="h-4 w-4" /></Link></Button>
             </div>
           </section>
