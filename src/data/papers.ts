@@ -346,9 +346,9 @@ export const PAPERS: Paper[] = [
 
 /** All distinct attempts, newest first. */
 export const ATTEMPTS: string[] = [
-  "Nov 2026", "Sep 2026", "May 2026", "Jan 2026",
+  "Jan 2027", "Nov 2026", "Sep 2026", "May 2026", "Jan 2026",
   "Nov 2025", "Sep 2025", "May 2025", "Jan 2025",
-  "Nov 2024", "May 2024", "Nov 2023", "May 2023",
+  "Nov 2024", "Sep 2024", "Jun 2024", "May 2024", "Nov 2023", "May 2023",
   "Nov 2022", "May 2022", "Dec 2021", "Jul 2021",
   "Nov 2020", "May 2019", "Nov 2019",
 ];
