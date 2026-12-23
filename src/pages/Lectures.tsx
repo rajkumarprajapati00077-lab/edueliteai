@@ -92,12 +92,12 @@ const Lectures = () => {
                 <div className="mt-3 rounded-xl border border-primary/30 bg-gradient-to-br from-primary/10 to-primary/5 p-6 text-center">
                   <LockKeyhole className="mx-auto h-10 w-10 text-primary" />
                   <h3 className="mt-3 text-xl font-bold">
-                    Telegram Channels + PW Lectures — Sab Ek Jagah
+                    Telegram Channels + PW Lectures — All in One Place
                   </h3>
                   <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-                    Hamare exclusive Telegram channels (CA Inter & Foundation material) 
-                    aur PW ke best lectures — sirf Pro members ke liye. Payment ke baad 
-                    turant access milega.
+                    Curated Telegram channels (CA Inter & Foundation material) and
+                    selected PW lectures — for Pro members. Access is activated
+                    after payment verification.
                   </p>
                   <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs">
                     <span className="rounded-full bg-background px-3 py-1">✅ Curated playlists</span>
