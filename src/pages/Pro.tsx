@@ -116,6 +116,14 @@ const Pro = () => {
               <p className="mx-auto mt-3 max-w-xl text-sm text-muted-foreground">
                 Pay with your FamPay UPI ID, submit the UTR, and the admin will verify the payment before activating Pro.
               </p>
+              <p className="mx-auto mt-2 max-w-xl text-xs text-muted-foreground">
+                Pro pays for EduEliteAI's services, AI tools and organised access — including
+                downloads through the platform. Study material belongs to its owners, and official
+                ICAI material is also available free from ICAI.{" "}
+                <Link to="/privacy#subscription" className="font-semibold text-primary hover:underline">
+                  Read what a subscription pays for
+                </Link>
+              </p>
               <div className="mx-auto mt-5 grid max-w-3xl gap-3 text-left sm:grid-cols-3">
                 {[
                   "1. Choose a plan — the ₹99 Full Platform plan is the most popular",
