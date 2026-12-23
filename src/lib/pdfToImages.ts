@@ -11,9 +11,11 @@ async function loadPdfJs(): Promise<any> {
   // Dynamic import - install via: npm install pdfjs-dist
   const mod = await import("pdfjs-dist");
   pdfjsLib = mod;
-  // Set worker source
-  const workerMod = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
-  mod.GlobalWorkerOptions.workerSrc = workerMod.default;
+  // Worker source: stable .js file emitted by the pdf-worker-js Vite plugin.
+  // InfinityFree does not serve .mjs correctly (wrong MIME / blocked), which
+  // broke the hashed pdf.worker.min-[hash].mjs asset on the live site, and a
+  // stable name also removes any bundle/worker hash-mismatch risk.
+  mod.GlobalWorkerOptions.workerSrc = `${import.meta.env.BASE_URL}assets/pdf.worker.min.js`;
   return pdfjsLib;
 }
 
