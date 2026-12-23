@@ -12,7 +12,11 @@
 // Gemini is unavailable for a raw PDF, a clean retry/photo message returns
 // instead of a garbage evaluation. Keys only in Edge Function secrets.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { corsHeaders as cors } from "npm:@supabase/supabase-js@2/cors";
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+};
 
 // ---- INLINED from supabase/functions/_shared/ai.ts (single-file Management API deploy; keep in sync) ----
 // EduEliteAI shared AI provider chain (Fix 3, 23 Dec 2026).
