@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { LayoutDashboard, MessageSquareCode, CalendarDays, User as UserIcon, Settings, FileText, Library, Network, Timer, Music as MusicIcon, Brain, Sparkles, FileCheck2, ScrollText, PlayCircle, Users, BookOpen, ShieldCheck } from "lucide-react";
+import { LayoutDashboard, MessageSquareCode, CalendarDays, User as UserIcon, Settings, FileText, Library, Network, Timer, Music as MusicIcon, Brain, Sparkles, FileCheck2, ScrollText, PlayCircle, Users, BookOpen, ShieldCheck, GraduationCap, ClipboardList } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { useStreak } from "@/hooks/useStreak";
 import { useAuth } from "@/contexts/AuthContext";
@@ -17,6 +17,8 @@ const items = [
   { to: "/quiz", icon: Brain, label: "Quizzes" },
   { to: "/papers", icon: ScrollText, label: "RTP · MTP · PYQ" },
   { to: "/lectures", icon: PlayCircle, label: "Free Lectures" },
+  { to: "/teachers", icon: GraduationCap, label: "Teachers" },
+  { to: "/test-papers", icon: ClipboardList, label: "Test Papers" },
   { to: "/copy-checker", icon: FileCheck2, label: "Copy Checker" },
   { to: "/notes-hub", icon: BookOpen, label: "Notes Hub" },
   { to: "/community", icon: Users, label: "Community" },
