@@ -119,7 +119,8 @@ const privacySections: Section[] = [
     id: "cookies",
     title: "Cookies and local storage",
     body: [
-      "We use browser local storage and essential cookies to keep you signed in, remember your theme and preferences, and keep the app working correctly. We do not use advertising trackers.",
+      "We use browser local storage and essential cookies to keep you signed in, remember your theme and preferences, and keep the app working correctly.",
+      "We also use Google Analytics 4 to understand how students use EduEliteAI — for example which pages are visited and which features are used — so we can improve the platform. Google Analytics uses cookies and similar identifiers, and when you are signed in we send it only an anonymous account ID (never your name or email) so visits from the same account can be counted together. We do not sell this data, and we do not use it to show you advertisements. You can block analytics cookies in your browser settings or use Google's Analytics opt-out add-on; the platform will continue to work.",
       "You can clear this storage from your browser settings at any time; doing so will sign you out and reset your local preferences.",
     ],
   },
