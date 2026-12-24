@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { setGaUserId } from "@/lib/analytics";
 
 type AuthCtx = {
   user: User | null;
@@ -18,10 +19,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
       setSession(s);
+      setGaUserId(s?.user?.id ?? null);
       setLoading(false);
     });
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
+      setGaUserId(data.session?.user?.id ?? null);
       setLoading(false);
     });
     return () => sub.subscription.unsubscribe();
