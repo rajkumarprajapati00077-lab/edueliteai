@@ -10,6 +10,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useSubscription } from "@/hooks/useSubscription";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import { trackGaEvent } from "@/lib/analytics";
 
 type Plan = Tables<"subscription_plans">;
 
@@ -59,6 +60,7 @@ const Pro = () => {
   }, [selectedPlan]);
 
   const copyUpiId = async () => {
+    trackGaEvent("pro_click", { action: "copy_upi", plan_name: selectedPlan?.name, value: selectedPlan ? selectedPlan.price_paise / 100 : undefined, currency: "INR" });
     try {
       await navigator.clipboard.writeText(FAMPAY_UPI);
       setCopied(true);
@@ -80,6 +82,7 @@ const Pro = () => {
       return;
     }
 
+    trackGaEvent("checkout_start", { plan_name: selectedPlan.name, value: selectedPlan.price_paise / 100, currency: "INR" });
     setSubmitting(true);
     const { data, error } = await supabase.functions.invoke("submit-fampay-payment", {
       body: { plan_id: selectedPlan.id, utr: utr.trim() },
@@ -162,7 +165,7 @@ const Pro = () => {
                         <button
                           key={plan.id}
                           type="button"
-                          onClick={() => setSelectedPlanId(plan.id)}
+                          onClick={() => { setSelectedPlanId(plan.id); trackGaEvent("pro_click", { plan_name: plan.name, value: plan.price_paise / 100, currency: "INR" }); }}
                           className={`rounded-2xl border p-4 text-left transition ${
                             selectedPlanId === plan.id
                               ? "border-primary bg-primary/10"
@@ -211,7 +214,7 @@ const Pro = () => {
                             {copied ? "Copied" : "Copy"}
                           </Button>
                         </div>
-                        <a href={qrValue} className="mt-3 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground sm:hidden">
+                        <a href={qrValue} onClick={() => trackGaEvent("pro_click", { action: "pay_upi_app", plan_name: selectedPlan?.name, value: selectedPlan ? selectedPlan.price_paise / 100 : undefined, currency: "INR" })} className="mt-3 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground sm:hidden">
                           <Smartphone className="h-4 w-4" /> Pay with a UPI app
                         </a>
                         <p className="mt-3 text-sm text-muted-foreground">
